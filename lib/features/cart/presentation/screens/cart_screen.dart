@@ -78,6 +78,7 @@ class CartScreen extends ConsumerWidget {
                             children: [
                               MealVisual(
                                 imageKey: entry.menuItem.imageUrl,
+                                imageUrl: entry.menuItem.remoteImageUrl,
                                 size: 48,
                                 iconSize: 24,
                               ),

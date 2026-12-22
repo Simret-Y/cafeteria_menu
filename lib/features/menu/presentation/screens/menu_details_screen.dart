@@ -15,15 +15,40 @@ class MenuDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final allItems = ref.watch(menuItemsProvider);
     final selectedId = ref.watch(selectedMenuItemIdProvider);
-    final effectiveId =
-        selectedId ?? (allItems.isNotEmpty ? allItems.first.id : null);
-    final item = effectiveId == null
-        ? null
-        : ref.watch(menuItemByIdProvider(effectiveId));
+    final itemState = ref.watch(menuItemByIdProvider(selectedId));
     final theme = Theme.of(context);
 
+    if (itemState.isLoading) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Menu Details')),
+        bottomNavigationBar: const AppBottomNav(),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (itemState.hasError) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Menu Details')),
+        bottomNavigationBar: const AppBottomNav(),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Unable to load this menu item.'),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => ref.invalidate(menuItemsProvider),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final item = itemState.value;
     if (item == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Menu Details')),
@@ -79,7 +104,12 @@ class MenuDetailsScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(20),
         children: [
           Center(
-            child: MealVisual(imageKey: item.imageUrl, size: 132, iconSize: 64),
+            child: MealVisual(
+              imageKey: item.imageUrl,
+              imageUrl: item.remoteImageUrl,
+              size: 132,
+              iconSize: 64,
+            ),
           ),
           const SizedBox(height: 20),
           Wrap(

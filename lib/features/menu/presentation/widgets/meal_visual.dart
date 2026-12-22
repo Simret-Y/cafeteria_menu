@@ -5,11 +5,13 @@ class MealVisual extends StatelessWidget {
   const MealVisual({
     super.key,
     required this.imageKey,
+    this.imageUrl,
     this.size = 56,
     this.iconSize = 28,
   });
 
   final String imageKey;
+  final String? imageUrl;
   final double size;
   final double iconSize;
 
@@ -36,7 +38,33 @@ class MealVisual extends StatelessWidget {
         color: colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Icon(icon, size: iconSize, color: colorScheme.onPrimaryContainer),
+      child: imageUrl == null
+          ? Icon(icon, size: iconSize, color: colorScheme.onPrimaryContainer)
+          : Image.network(
+              imageUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Icon(
+                icon,
+                size: iconSize,
+                color: colorScheme.onPrimaryContainer,
+              ),
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return Center(
+                  child: SizedBox(
+                    width: iconSize,
+                    height: iconSize,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      value: progress.expectedTotalBytes == null
+                          ? null
+                          : progress.cumulativeBytesLoaded /
+                                progress.expectedTotalBytes!,
+                    ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }

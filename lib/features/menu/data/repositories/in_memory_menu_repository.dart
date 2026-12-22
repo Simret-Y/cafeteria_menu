@@ -79,10 +79,11 @@ class InMemoryMenuRepository implements MenuRepository {
     ),
   ];
 
-  @override
   List<MenuItem> getMenuItems() => List.unmodifiable(_sampleItems);
 
   @override
+  Future<List<MenuItem>> fetchMenuItems() async => getMenuItems();
+
   MenuItem? getMenuItemById(String id) {
     for (final item in _sampleItems) {
       if (item.id == id) return item;
@@ -90,7 +91,6 @@ class InMemoryMenuRepository implements MenuRepository {
     return null;
   }
 
-  @override
   List<String> getCategories() {
     final seen = <String>{};
     final categories = <String>['All'];

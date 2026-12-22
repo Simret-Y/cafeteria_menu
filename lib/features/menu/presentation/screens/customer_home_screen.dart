@@ -122,20 +122,24 @@ class CustomerHomeScreen extends ConsumerWidget {
           const SizedBox(height: 12),
           SizedBox(
             height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: categories.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final category = categories[index];
-                return ChoiceChip(
-                  label: Text(category),
-                  selected: category == selectedCategory,
-                  onSelected: (_) => ref
-                      .read(selectedMenuCategoryProvider.notifier)
-                      .select(category),
-                );
-              },
+            child: categories.when(
+              data: (categoryList) => ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: categoryList.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final category = categoryList[index];
+                  return ChoiceChip(
+                    label: Text(category),
+                    selected: category == selectedCategory,
+                    onSelected: (_) => ref
+                        .read(selectedMenuCategoryProvider.notifier)
+                        .select(category),
+                  );
+                },
+              ),
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => const SizedBox.shrink(),
             ),
           ),
           const SizedBox(height: 16),
@@ -147,26 +151,64 @@ class CustomerHomeScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
-          if (items.isEmpty)
-            Padding(
+          items.when(
+            data: (filteredItems) {
+              if (filteredItems.isEmpty) {
+                final catalogIsEmpty = ref
+                    .watch(menuItemsProvider)
+                    .maybeWhen(
+                      data: (allItems) => allItems.isEmpty,
+                      orElse: () => false,
+                    );
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.search_off,
+                        size: 48,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        catalogIsEmpty
+                            ? 'No menu items are currently available.'
+                            : 'No menu items match your filter.',
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  for (final item in filteredItems) ...[
+                    _MenuItemCard(item: item),
+                    const SizedBox(height: 12),
+                  ],
+                ],
+              );
+            },
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (error, _) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
               child: Column(
                 children: [
-                  Icon(
-                    Icons.search_off,
-                    size: 48,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  const Icon(Icons.cloud_off, size: 48),
                   const SizedBox(height: 8),
-                  const Text('No menu items match your filter.'),
+                  Text('Unable to load the menu: $error'),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => ref.invalidate(menuItemsProvider),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
                 ],
               ),
-            )
-          else
-            for (final item in items) ...[
-              _MenuItemCard(item: item),
-              const SizedBox(height: 12),
-            ],
+            ),
+          ),
         ],
       ),
     );
@@ -197,7 +239,10 @@ class _MenuItemCard extends ConsumerWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              MealVisual(imageKey: item.imageUrl),
+              MealVisual(
+                imageKey: item.imageUrl,
+                imageUrl: item.remoteImageUrl,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

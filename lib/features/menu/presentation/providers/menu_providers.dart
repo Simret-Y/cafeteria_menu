@@ -4,24 +4,50 @@
 // Tinsae's menu providers once merged.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/repositories/in_memory_menu_repository.dart';
+import '../../../../core/network/api_client_provider.dart';
+import '../../data/repositories/api_menu_repository.dart';
 import '../../domain/entities/menu_item.dart';
 import '../../domain/repositories/menu_repository.dart';
 
 /// Provides the active [MenuRepository] implementation.
 final menuRepositoryProvider = Provider<MenuRepository>(
-  (ref) => InMemoryMenuRepository(),
+  (ref) => ApiMenuRepository(ref.watch(apiClientProvider)),
 );
 
 /// All cafeteria menu items from the repository.
-final menuItemsProvider = Provider<List<MenuItem>>(
-  (ref) => ref.watch(menuRepositoryProvider).getMenuItems(),
+final menuItemsProvider = FutureProvider<List<MenuItem>>(
+  (ref) => ref.watch(menuRepositoryProvider).fetchMenuItems(),
 );
 
 /// Available category filter labels, starting with 'All'.
-final menuCategoriesProvider = Provider<List<String>>(
-  (ref) => ref.watch(menuRepositoryProvider).getCategories(),
-);
+final menuCategoriesProvider = Provider<AsyncValue<List<String>>>((ref) {
+  return ref.watch(menuItemsProvider).whenData((items) {
+    final seen = <String>{};
+    final categories = <String>['All'];
+    for (final item in items) {
+      if (seen.add(item.category)) categories.add(item.category);
+    }
+    return List.unmodifiable(categories);
+  });
+});
+
+/// Menu items filtered by the active category and search query.
+final filteredMenuItemsProvider = Provider<AsyncValue<List<MenuItem>>>((ref) {
+  final selectedCategory = ref.watch(selectedMenuCategoryProvider);
+  final query = ref.watch(menuSearchQueryProvider).trim().toLowerCase();
+
+  return ref.watch(menuItemsProvider).whenData((items) {
+    return items.where((item) {
+      final matchesCategory =
+          selectedCategory == 'All' || item.category == selectedCategory;
+      if (!matchesCategory) return false;
+      if (query.isEmpty) return true;
+      return item.name.toLowerCase().contains(query) ||
+          item.description.toLowerCase().contains(query) ||
+          item.category.toLowerCase().contains(query);
+    }).toList();
+  });
+});
 
 /// Active category filter selected on the Customer Home screen.
 class SelectedMenuCategoryNotifier extends Notifier<String> {
@@ -51,26 +77,18 @@ final menuSearchQueryProvider =
       MenuSearchQueryNotifier.new,
     );
 
-/// Menu items filtered by the active category and search query.
-final filteredMenuItemsProvider = Provider<List<MenuItem>>((ref) {
-  final items = ref.watch(menuItemsProvider);
-  final selectedCategory = ref.watch(selectedMenuCategoryProvider);
-  final query = ref.watch(menuSearchQueryProvider).trim().toLowerCase();
-
-  return items.where((item) {
-    final matchesCategory =
-        selectedCategory == 'All' || item.category == selectedCategory;
-    if (!matchesCategory) return false;
-    if (query.isEmpty) return true;
-    return item.name.toLowerCase().contains(query) ||
-        item.description.toLowerCase().contains(query) ||
-        item.category.toLowerCase().contains(query);
-  }).toList();
-});
-
 /// Looks up a single [MenuItem] by its ID.
-final menuItemByIdProvider = Provider.family<MenuItem?, String>((ref, itemId) {
-  return ref.watch(menuRepositoryProvider).getMenuItemById(itemId);
+final menuItemByIdProvider = Provider.family<AsyncValue<MenuItem?>, String?>((
+  ref,
+  itemId,
+) {
+  return ref.watch(menuItemsProvider).whenData((items) {
+    final effectiveId = itemId ?? (items.isEmpty ? null : items.first.id);
+    for (final item in items) {
+      if (item.id == effectiveId) return item;
+    }
+    return null;
+  });
 });
 
 /// Holds the currently selected menu item ID for [MenuDetailsScreen] without

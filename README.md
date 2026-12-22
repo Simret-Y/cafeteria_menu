@@ -125,6 +125,8 @@ cafeteria_menu/
 │   ├── main.dart
 │   │
 │   ├── core/
+│   │   ├── network/
+│   │   │   └── api_client.dart
 │   │   ├── router/
 │   │   │   └── app_router.dart
 │   │   ├── theme/
@@ -194,12 +196,22 @@ flutter pub get
 
 ## ▶️ Running the Application
 
-Connect an Android device or start an emulator.
-
-Run:
+Start the FastAPI backend separately from the `backend/` directory:
 
 ```bash
-flutter run
+uvicorn app.main:app --reload
+```
+
+Run the Flutter app in Chrome:
+
+```bash
+flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1
+```
+
+For an Android emulator:
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
 To list available devices:

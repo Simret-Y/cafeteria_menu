@@ -7,6 +7,7 @@ import '../../../../core/validators/form_validators.dart';
 import '../../../auth/presentation/providers/auth_form_providers.dart';
 import '../../../menu/presentation/widgets/meal_visual.dart';
 import '../../domain/entities/checkout_order.dart';
+import '../../domain/repositories/order_repository.dart';
 import '../providers/cart_providers.dart';
 
 /// Checkout screen with customer pickup validation, payment selection, and
@@ -214,10 +215,32 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       ),
                     ),
                     const SizedBox(height: 20),
+                    if (cart.submissionError != null) ...[
+                      Text(
+                        cart.submissionError!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     FilledButton(
                       key: const ValueKey('place_order_button'),
-                      onPressed: _placeOrder,
-                      child: const Text('Place Order'),
+                      onPressed: cart.isSubmitting ? null : _placeOrder,
+                      child: cart.isSubmitting
+                          ? const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                SizedBox(width: 10),
+                                Text('Submitting...'),
+                              ],
+                            )
+                          : const Text('Place Order'),
                     ),
                   ],
                 ),
@@ -230,13 +253,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    final order = ref
-        .read(cartProvider.notifier)
-        .submitOrder(
-          customerName: _nameController.text,
-          phoneNumber: _phoneController.text,
-          pickupNote: _noteController.text,
-        );
+    late final CheckoutOrder order;
+    try {
+      order = await ref
+          .read(cartProvider.notifier)
+          .submitOrder(
+            customerName: _nameController.text,
+            phoneNumber: _phoneController.text,
+            pickupNote: _noteController.text,
+          );
+    } on OrderSubmissionException {
+      return;
+    }
 
     if (!mounted) return;
     await showDialog<void>(
@@ -252,7 +280,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             const SizedBox(height: 6),
             Text('Total: ${MealVisual.formatPrice(order.totalPrice)}'),
             const SizedBox(height: 6),
+            Text('Status: ${order.status}'),
+            const SizedBox(height: 6),
             Text('Estimated Wait: ~${order.estimatedWaitMinutes} minutes'),
+            const SizedBox(height: 6),
+            Text('Pickup Token: ${order.pickupToken}'),
+            const SizedBox(height: 6),
+            Text('Placed: ${order.createdAt.toLocal()}'),
           ],
         ),
         actions: [

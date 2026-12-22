@@ -3,7 +3,7 @@
 // Reconcile or replace with Tinsae's Order Freezed model once merged.
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import 'cart_item.dart';
+import 'order_line_item.dart';
 
 part 'checkout_order.freezed.dart';
 
@@ -23,13 +23,17 @@ enum PaymentMethod {
 abstract class CheckoutOrder with _$CheckoutOrder {
   const factory CheckoutOrder({
     required String orderId,
-    required String customerName,
-    required String phoneNumber,
-    required String pickupNote,
-    required PaymentMethod paymentMethod,
-    required List<CartItem> items,
+    required String userId,
+    String? customerName,
+    String? phoneNumber,
+    String? pickupNote,
+    PaymentMethod? paymentMethod,
+    required List<OrderLineItem> items,
     required double totalPrice,
+    required String status,
     required int estimatedWaitMinutes,
+    required String pickupToken,
     required DateTime createdAt,
+    required DateTime updatedAt,
   }) = _CheckoutOrder;
 }

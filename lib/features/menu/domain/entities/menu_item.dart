@@ -15,6 +15,7 @@ abstract class MenuItem with _$MenuItem {
     required String description,
     required double price,
     required String imageUrl,
+    String? remoteImageUrl,
     required String category,
     required bool isAvailable,
     @Default(10) int prepTimeMinutes,
