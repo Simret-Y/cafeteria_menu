@@ -1,32 +1,220 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Prototype roles supported by the app.
-///
-/// NOTE: This is prototype role selection only — it is NOT real authentication.
-/// Replace with a real auth provider (e.g. Firebase) in a later milestone.
+import '../../domain/app_user.dart';
+import '../../domain/auth_repository.dart';
+import '../utils/auth_error_mapper.dart';
+import '../utils/user_role_mapper.dart';
+import 'auth_form_providers.dart';
+import 'user_provider.dart';
+
+/// User-facing exception thrown by real Firebase Auth actions.
+class AuthFailure implements Exception {
+  const AuthFailure(this.message, {this.code});
+
+  final String message;
+  final String? code;
+
+  @override
+  String toString() => message;
+}
+
+/// Supported application roles.
 enum UserRole { customer, staff, manager }
 
-/// Immutable auth state for the prototype.
+/// Immutable authentication state used by routing and navigation.
 class AuthState {
-  const AuthState({this.role});
+  const AuthState({
+    this.role,
+    this.userId,
+    this.email,
+    this.displayName,
+  });
 
-  /// The currently selected role, or null when logged out.
+  /// The active user's role, or null when logged out.
   final UserRole? role;
+  final String? userId;
+  final String? email;
+  final String? displayName;
 
   bool get isLoggedIn => role != null;
 
-  AuthState copyWith({UserRole? role}) => AuthState(role: role ?? this.role);
+  AuthState copyWith({
+    UserRole? role,
+    String? userId,
+    String? email,
+    String? displayName,
+  }) => AuthState(
+    role: role ?? this.role,
+    userId: userId ?? this.userId,
+    email: email ?? this.email,
+    displayName: displayName ?? this.displayName,
+  );
 }
 
-/// Prototype auth notifier. Only tracks the selected role.
+/// Provides the active [AuthRepository] implementation (Firebase Auth).
+final authRepositoryProvider = Provider<AuthRepository>(
+  (_) => FirebaseAuthRepository(),
+);
+
+/// Emits live Firebase Authentication state changes.
+final firebaseAuthStateProvider = StreamProvider<User?>(
+  (ref) => ref.watch(authRepositoryProvider).authStateChanges(),
+);
+
+/// Manages authenticated user state, Firestore profile sync, and prototype
+/// demo role shortcuts.
 class AuthNotifier extends Notifier<AuthState> {
   @override
   AuthState build() => const AuthState();
 
-  /// "Signs in" by selecting a prototype role.
+  /// Signs in with Firebase Email/Password and resolves the user's role from
+  /// Firestore `users/{uid}` (defaulting to [UserRole.customer] if absent).
+  Future<UserRole> signInWithEmailPassword({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final credential = await ref
+          .read(authRepositoryProvider)
+          .signIn(email, password);
+      final user = credential.user;
+      if (user == null) {
+        throw const AuthFailure('Could not retrieve your user session.');
+      }
+
+      AppUser? profile;
+      try {
+        profile = await ref.read(firestoreUserRepositoryProvider).getUser(user.uid);
+      } catch (_) {
+        // If Firestore profile read fails transiently, default to customer.
+      }
+
+      final resolvedRole = UserRoleMapper.fromString(profile?.role);
+      final resolvedName = _resolveName(
+        profile?.name,
+        user.displayName,
+        email,
+      );
+
+      if (resolvedName != null) {
+        ref.read(customerDisplayNameProvider.notifier).setName(resolvedName);
+      } else {
+        ref.read(customerDisplayNameProvider.notifier).setFromEmail(email);
+      }
+
+      state = AuthState(
+        role: resolvedRole,
+        userId: user.uid,
+        email: user.email ?? email.trim(),
+        displayName: resolvedName,
+      );
+      return resolvedRole;
+    } on FirebaseAuthException catch (e) {
+      throw AuthFailure(
+        AuthErrorMapper.messageForCode(e.code),
+        code: e.code,
+      );
+    } on AuthFailure {
+      rethrow;
+    } catch (_) {
+      throw const AuthFailure(AuthErrorMapper.genericMessage);
+    }
+  }
+
+  /// Registers a new customer account with Firebase Auth and creates their
+  /// Firestore profile document with default role `'customer'`.
+  Future<UserRole> registerWithEmailPassword({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final trimmedName = name.trim();
+    final trimmedEmail = email.trim();
+
+    try {
+      final credential = await ref
+          .read(authRepositoryProvider)
+          .register(trimmedEmail, password, displayName: trimmedName);
+      final user = credential.user;
+      if (user == null) {
+        throw const AuthFailure('Could not create your user session.');
+      }
+
+      final profile = AppUser(
+        id: user.uid,
+        name: trimmedName,
+        email: user.email ?? trimmedEmail,
+        role: UserRoleMapper.toRoleString(UserRole.customer),
+      );
+      try {
+        await ref.read(firestoreUserRepositoryProvider).saveUser(profile);
+      } catch (_) {
+        // Keep the created Firebase account signed in even if profile write
+        // fails transiently.
+      }
+
+      ref.read(customerDisplayNameProvider.notifier).setName(trimmedName);
+      state = AuthState(
+        role: UserRole.customer,
+        userId: user.uid,
+        email: profile.email,
+        displayName: trimmedName,
+      );
+      return UserRole.customer;
+    } on FirebaseAuthException catch (e) {
+      throw AuthFailure(
+        AuthErrorMapper.messageForCode(e.code),
+        code: e.code,
+      );
+    } on AuthFailure {
+      rethrow;
+    } catch (_) {
+      throw const AuthFailure(AuthErrorMapper.genericMessage);
+    }
+  }
+
+  /// Signs out from Firebase Auth (when signed in) and clears local state.
+  Future<void> signOutFirebase() async {
+    if (state.userId != null) {
+      try {
+        await ref.read(authRepositoryProvider).signOut();
+      } catch (_) {
+        // Always clear local UI session so the user returns to /login.
+      }
+    }
+    ref.read(customerDisplayNameProvider.notifier).clear();
+    state = const AuthState();
+  }
+
+  /// Prototype demo sign-in shortcut (no Firebase session).
   void signIn(UserRole role) => state = AuthState(role: role);
 
+  /// Synchronous local sign-out helper.
   void signOut() => state = const AuthState();
+
+  static String? _resolveName(
+    String? profileName,
+    String? firebaseDisplayName,
+    String email,
+  ) {
+    if (profileName != null && profileName.trim().isNotEmpty) {
+      return profileName.trim();
+    }
+    if (firebaseDisplayName != null && firebaseDisplayName.trim().isNotEmpty) {
+      return firebaseDisplayName.trim();
+    }
+    final localPart = email.trim().split('@').first;
+    final words = localPart
+        .split(RegExp(r'[._-]+'))
+        .where((part) => part.isNotEmpty)
+        .map(
+          (part) =>
+              '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
+        )
+        .toList();
+    return words.isEmpty ? null : words.join(' ');
+  }
 }
 
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(

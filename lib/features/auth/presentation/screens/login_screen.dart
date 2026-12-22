@@ -196,18 +196,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  void _submitForm(UserRole role) {
+  Future<void> _submitForm(UserRole role) async {
+    if (ref.read(authSubmittingProvider)) return;
+
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    ref
-        .read(customerDisplayNameProvider.notifier)
-        .setFromEmail(_emailController.text);
-    ref.read(authProvider.notifier).signIn(role);
-    _navigateForRole(role);
+    ref.read(authErrorMessageProvider.notifier).clear();
+    ref.read(authSubmittingProvider.notifier).setSubmitting(true);
+
+    try {
+      final resolvedRole = await ref
+          .read(authProvider.notifier)
+          .signInWithEmailPassword(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+      if (mounted) {
+        _navigateForRole(resolvedRole);
+      }
+    } on AuthFailure catch (e) {
+      if (mounted) {
+        ref.read(authErrorMessageProvider.notifier).setError(e.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        ref
+            .read(authErrorMessageProvider.notifier)
+            .setError('Unable to sign in. Please try again.');
+      }
+    } finally {
+      if (mounted) {
+        ref.read(authSubmittingProvider.notifier).setSubmitting(false);
+      }
+    }
   }
 
   void _demoSignIn(UserRole role) {
+    ref.read(authErrorMessageProvider.notifier).clear();
     ref.read(customerDisplayNameProvider.notifier).clear();
     ref.read(authProvider.notifier).signIn(role);
     _navigateForRole(role);

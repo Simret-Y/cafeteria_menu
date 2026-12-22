@@ -32,7 +32,9 @@ abstract final class MenuCacheCodec {
             'name': item.name,
             'description': item.description,
             'price': item.price,
-            'imageUrl': item.imageUrl.isEmpty ? null : item.imageUrl,
+            'imageUrl': (item.imageUrl == null || item.imageUrl!.isEmpty)
+                ? null
+                : item.imageUrl,
             'category': item.category,
             'isAvailable': item.isAvailable,
             'prepTimeMinutes': item.prepTimeMinutes,
@@ -98,16 +100,12 @@ abstract final class MenuCacheCodec {
     if (isAvailable is! bool) return null;
     if (prepTime is! int || prepTime < 0) return null;
 
-    // TEMPORARY COMPATIBILITY WORKAROUND:
-    // `imageUrl ?? ''` preserves compatibility with the existing temporary
-    // non-nullable `MenuItem` stub. Keep `String?` once Tinsae's canonical
-    // `MenuItem` model is integrated.
     return MenuItem(
       id: id,
       name: name,
       description: description,
       price: price.toDouble(),
-      imageUrl: (imageUrl as String?) ?? '',
+      imageUrl: imageUrl as String?,
       category: category,
       isAvailable: isAvailable,
       prepTimeMinutes: prepTime,

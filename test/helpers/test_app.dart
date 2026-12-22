@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:cafeteria_app/core/router/app_router.dart';
 import 'package:cafeteria_app/core/theme/app_theme.dart';
+import 'package:cafeteria_app/features/auth/presentation/providers/auth_form_providers.dart';
+import 'package:cafeteria_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:cafeteria_app/features/cart/data/datasources/cart_local_data_source.dart';
 import 'package:cafeteria_app/features/cart/presentation/providers/cart_providers.dart';
 import 'package:cafeteria_app/features/menu/data/datasources/menu_api_service.dart';
@@ -15,6 +17,62 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 const String testBaseUrl = 'http://127.0.0.1:8000/api/v1';
+
+/// Fake [AuthNotifier] for widget tests so Firebase is not required.
+class FakeAuthNotifier extends AuthNotifier {
+  FakeAuthNotifier({
+    this.signInRole = UserRole.customer,
+    this.signInError,
+    this.registerError,
+    this.signOutCalls = 0,
+  });
+
+  final UserRole signInRole;
+  final AuthFailure? signInError;
+  final AuthFailure? registerError;
+  int signOutCalls;
+
+  @override
+  Future<UserRole> signInWithEmailPassword({
+    required String email,
+    required String password,
+  }) async {
+    if (signInError != null) throw signInError!;
+    ref.read(customerDisplayNameProvider.notifier).setFromEmail(email);
+    state = AuthState(
+      role: signInRole,
+      userId: 'fake-uid',
+      email: email.trim(),
+      displayName: ref.read(customerDisplayNameProvider),
+    );
+    return signInRole;
+  }
+
+  @override
+  Future<UserRole> registerWithEmailPassword({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    if (registerError != null) throw registerError!;
+    final trimmedName = name.trim();
+    ref.read(customerDisplayNameProvider.notifier).setName(trimmedName);
+    state = AuthState(
+      role: UserRole.customer,
+      userId: 'fake-uid',
+      email: email.trim(),
+      displayName: trimmedName,
+    );
+    return UserRole.customer;
+  }
+
+  @override
+  Future<void> signOutFirebase() async {
+    signOutCalls++;
+    ref.read(customerDisplayNameProvider.notifier).clear();
+    state = const AuthState();
+  }
+}
 
 /// Sample menu items matching Simret's FastAPI Menu API contract.
 final List<Map<String, dynamic>> sampleApiMenuItems = [
@@ -60,7 +118,7 @@ final List<Map<String, dynamic>> sampleApiMenuItems = [
   },
 ];
 
-/// Sample HTTP 201 order payload matching Simret's target Order API contract.
+/// Sample HTTP 201 order payload matching Simret's FastAPI Order API contract.
 Map<String, dynamic> sampleApiOrderResponse({
   String id = 'order_123',
   String pickupToken = 'A123',
@@ -118,13 +176,15 @@ MockClient createSampleMenuMockClient({
 }
 
 /// Builds a [CafeteriaApp]-equivalent widget wrapped in an overridable
-/// [ProviderScope] so tests can inject fake HTTP clients and local storage.
+/// [ProviderScope] so tests can inject fake HTTP clients, local storage, and
+/// auth state.
 Widget buildTestApp({
   MenuApiService? menuApiService,
   OrderApiService? orderApiService,
   MenuCacheDataSource? menuCacheDataSource,
   CartLocalDataSource? cartLocalDataSource,
   Future<String?> Function()? getAuthToken,
+  AuthNotifier Function()? authNotifierFactory,
 }) {
   final resolvedMenuApi =
       menuApiService ??
@@ -149,6 +209,7 @@ Widget buildTestApp({
 
   return ProviderScope(
     overrides: [
+      authProvider.overrideWith(authNotifierFactory ?? FakeAuthNotifier.new),
       menuApiServiceProvider.overrideWithValue(resolvedMenuApi),
       orderApiServiceProvider.overrideWithValue(resolvedOrderApi),
       authTokenProvider.overrideWithValue(resolvedTokenProvider),

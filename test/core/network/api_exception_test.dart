@@ -42,9 +42,10 @@ void main() {
       );
     });
 
-    test('maps 400, 401, and 500 with fallback messages on empty body', () {
+    test('maps 400, 401, 409, and 500 with fallback messages on empty body', () {
       final badRequest = ApiException.fromHttpResponse(400, '');
       final unauthorized = ApiException.fromHttpResponse(401, '');
+      final conflict = ApiException.fromHttpResponse(409, '');
       final serverError = ApiException.fromHttpResponse(500, 'Internal error');
 
       expect(badRequest.type, ApiErrorType.badRequest);
@@ -53,8 +54,22 @@ void main() {
       expect(unauthorized.type, ApiErrorType.unauthorized);
       expect(unauthorized.message, isNotEmpty);
 
+      expect(conflict.type, ApiErrorType.conflict);
+      expect(conflict.statusCode, 409);
+      expect(conflict.message, contains('no longer available'));
+
       expect(serverError.type, ApiErrorType.serverError);
       expect(serverError.message, isNotEmpty);
+    });
+
+    test('parses FastAPI 409 conflict detail message', () {
+      final conflict = ApiException.fromHttpResponse(
+        409,
+        jsonEncode({'detail': "Menu item 'burger_01' is not available"}),
+      );
+
+      expect(conflict.type, ApiErrorType.conflict);
+      expect(conflict.message, "Menu item 'burger_01' is not available");
     });
 
     test('handles malformed JSON error body without throwing', () {

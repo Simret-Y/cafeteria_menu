@@ -21,7 +21,7 @@ const _sampleNoImageItem = MenuItem(
   name: 'Macchiato',
   description: 'Ethiopian highland espresso',
   price: 60.0,
-  imageUrl: '',
+  imageUrl: null,
   category: 'Drinks',
   isAvailable: true,
   prepTimeMinutes: 4,
@@ -98,7 +98,7 @@ void main() {
       expect(decoded, hasLength(1));
       expect(decoded!.single.menuItem.id, 'valid');
       expect(decoded.single.menuItem.price, 180.0);
-      expect(decoded.single.menuItem.imageUrl, '');
+      expect(decoded.single.menuItem.imageUrl, isNull);
       expect(decoded.single.menuItem.prepTimeMinutes, 12);
       expect(decoded.single.quantity, 2);
     });

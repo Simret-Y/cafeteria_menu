@@ -178,22 +178,47 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     );
   }
 
-  void _submit(UserRole role) {
+  Future<void> _submit(UserRole role) async {
+    if (ref.read(authSubmittingProvider)) return;
+
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    ref
-        .read(customerDisplayNameProvider.notifier)
-        .setName(_nameController.text);
-    ref.read(authProvider.notifier).signIn(role);
+    ref.read(authErrorMessageProvider.notifier).clear();
+    ref.read(authSubmittingProvider.notifier).setSubmitting(true);
 
-    switch (role) {
-      case UserRole.customer:
-        context.go(AppRoutes.home);
-      case UserRole.staff:
-        context.go(AppRoutes.staffDashboard);
-      case UserRole.manager:
-        context.go(AppRoutes.managerDashboard);
+    try {
+      final resolvedRole = await ref
+          .read(authProvider.notifier)
+          .registerWithEmailPassword(
+            name: _nameController.text,
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+      if (!mounted) return;
+
+      switch (resolvedRole) {
+        case UserRole.customer:
+          context.go(AppRoutes.home);
+        case UserRole.staff:
+          context.go(AppRoutes.staffDashboard);
+        case UserRole.manager:
+          context.go(AppRoutes.managerDashboard);
+      }
+    } on AuthFailure catch (e) {
+      if (mounted) {
+        ref.read(authErrorMessageProvider.notifier).setError(e.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        ref
+            .read(authErrorMessageProvider.notifier)
+            .setError('Unable to create your account. Please try again.');
+      }
+    } finally {
+      if (mounted) {
+        ref.read(authSubmittingProvider.notifier).setSubmitting(false);
+      }
     }
   }
 }

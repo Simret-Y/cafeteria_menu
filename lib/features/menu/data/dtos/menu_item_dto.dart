@@ -81,18 +81,14 @@ class MenuItemDto {
   /// Preparation duration in minutes from FastAPI (`preparationTime`).
   final int preparationTime;
 
-  /// Maps this DTO to the existing temporary [MenuItem] entity.
-  ///
-  /// TEMPORARY COMPATIBILITY WORKAROUND:
-  /// `imageUrl ?? ''` is only used because the existing temporary `MenuItem`
-  /// stub declares `imageUrl` as non-nullable `String`. Preserve nullable
-  /// `String? imageUrl` when integrating Tinsae's canonical `MenuItem` model.
+  /// Maps this DTO to the canonical [MenuItem] entity, preserving nullable
+  /// `imageUrl` and mapping `preparationTime` to `prepTimeMinutes`.
   MenuItem toDomain() => MenuItem(
     id: id,
     name: name,
     description: description,
     price: price,
-    imageUrl: imageUrl ?? '',
+    imageUrl: imageUrl,
     category: category,
     isAvailable: isAvailable,
     prepTimeMinutes: preparationTime,

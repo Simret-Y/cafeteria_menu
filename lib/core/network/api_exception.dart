@@ -5,6 +5,7 @@ enum ApiErrorType {
   badRequest,
   unauthorized,
   notFound,
+  conflict,
   validationError,
   serverError,
   network,
@@ -71,6 +72,7 @@ class ApiException implements Exception {
       return ApiErrorType.unauthorized;
     }
     if (statusCode == 404) return ApiErrorType.notFound;
+    if (statusCode == 409) return ApiErrorType.conflict;
     if (statusCode == 422) return ApiErrorType.validationError;
     if (statusCode >= 500) return ApiErrorType.serverError;
     return ApiErrorType.unexpected;
@@ -81,6 +83,7 @@ class ApiException implements Exception {
       400 => 'The request could not be completed.',
       401 || 403 => 'Authentication required. Please sign in again.',
       404 => 'The requested resource was not found.',
+      409 => 'One or more items in your cart are no longer available.',
       422 => 'Please check the submitted information and try again.',
       >= 500 => 'The server encountered an error. Please try again later.',
       _ => 'Request failed with status code $statusCode.',

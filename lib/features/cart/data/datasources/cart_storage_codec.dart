@@ -26,7 +26,9 @@ abstract final class CartStorageCodec {
                 'name': item.menuItem.name,
                 'description': item.menuItem.description,
                 'price': item.menuItem.price,
-                'imageUrl': item.menuItem.imageUrl.isEmpty
+                'imageUrl':
+                    (item.menuItem.imageUrl == null ||
+                        item.menuItem.imageUrl!.isEmpty)
                     ? null
                     : item.menuItem.imageUrl,
                 'category': item.menuItem.category,
@@ -96,17 +98,13 @@ abstract final class CartStorageCodec {
     if (isAvailable is! bool) return null;
     if (prepTime is! int || prepTime < 0) return null;
 
-    // TEMPORARY COMPATIBILITY WORKAROUND:
-    // `imageUrl ?? ''` preserves compatibility with the existing temporary
-    // non-nullable `MenuItem` stub. Keep `String?` once Tinsae's canonical
-    // `MenuItem` model is integrated.
     return CartItem(
       menuItem: MenuItem(
         id: id,
         name: name,
         description: description,
         price: price.toDouble(),
-        imageUrl: (imageUrl as String?) ?? '',
+        imageUrl: imageUrl as String?,
         category: category,
         isAvailable: isAvailable,
         prepTimeMinutes: prepTime,

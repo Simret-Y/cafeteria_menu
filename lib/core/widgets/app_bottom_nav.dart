@@ -58,8 +58,11 @@ class AppBottomNav extends ConsumerWidget {
       onDestinationSelected: (index) {
         final destination = destinations[index];
         if (destination.path.isEmpty) {
-          ref.read(authProvider.notifier).signOut();
-          context.go(AppRoutes.login);
+          ref.read(authProvider.notifier).signOutFirebase().then((_) {
+            if (context.mounted) {
+              context.go(AppRoutes.login);
+            }
+          });
         } else {
           context.go(destination.path);
         }
