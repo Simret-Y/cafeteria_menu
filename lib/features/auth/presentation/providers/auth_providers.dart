@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/app_user.dart';
@@ -62,11 +65,110 @@ final firebaseAuthStateProvider = StreamProvider<User?>(
   (ref) => ref.watch(authRepositoryProvider).authStateChanges(),
 );
 
-/// Manages authenticated user state, Firestore profile sync, and prototype
-/// demo role shortcuts.
+/// Manages authenticated user state, Firebase session restoration, Firestore
+/// profile sync, and prototype demo role shortcuts.
 class AuthNotifier extends Notifier<AuthState> {
+  StreamSubscription<User?>? _authSubscription;
+  bool _isSessionActionInFlight = false;
+  bool _hasExplicitLocalSession = false;
+
   @override
-  AuthState build() => const AuthState();
+  AuthState build() {
+    _authSubscription?.cancel();
+    _authSubscription = null;
+    _isSessionActionInFlight = false;
+    _hasExplicitLocalSession = false;
+
+    if (Firebase.apps.isNotEmpty) {
+      _subscribeToAuthChanges();
+    }
+
+    ref.onDispose(() {
+      _authSubscription?.cancel();
+      _authSubscription = null;
+    });
+
+    return const AuthState();
+  }
+
+  void _subscribeToAuthChanges() {
+    try {
+      final stream = ref.read(authRepositoryProvider).authStateChanges();
+      _authSubscription = stream.listen(
+        (user) {
+          unawaited(_handleAuthStateChange(user));
+        },
+        onError: (_) {
+          // Keep current state safely on transient auth stream errors.
+        },
+      );
+    } catch (_) {
+      // Tests or environments without an active FirebaseAuth instance skip
+      // live session listening safely.
+    }
+  }
+
+  Future<void> _handleAuthStateChange(User? user) async {
+    if (!ref.mounted || _isSessionActionInFlight) return;
+
+    if (user == null) {
+      if (_hasExplicitLocalSession) return;
+      if (state.isLoggedIn) {
+        ref.read(customerDisplayNameProvider.notifier).clear();
+        state = const AuthState();
+      }
+      return;
+    }
+
+    if (state.userId == user.uid && state.isLoggedIn) return;
+
+    await restoreSessionForUser(
+      uid: user.uid,
+      email: user.email,
+      displayName: user.displayName,
+    );
+  }
+
+  /// Restores [AuthState] and customer display name from Firestore for an
+  /// already-authenticated Firebase user.
+  Future<void> restoreSessionForUser({
+    required String uid,
+    String? email,
+    String? displayName,
+  }) async {
+    if (!ref.mounted || _isSessionActionInFlight) return;
+
+    AppUser? profile;
+    try {
+      profile = await ref.read(firestoreUserRepositoryProvider).getUser(uid);
+    } catch (_) {
+      // Default to customer if Firestore profile read fails transiently.
+    }
+
+    if (!ref.mounted || _isSessionActionInFlight) return;
+
+    final resolvedRole = UserRoleMapper.fromString(profile?.role);
+    final resolvedEmail = email ?? profile?.email ?? '';
+    final resolvedName = _resolveName(
+      profile?.name,
+      displayName,
+      resolvedEmail,
+    );
+
+    if (resolvedName != null) {
+      ref.read(customerDisplayNameProvider.notifier).setName(resolvedName);
+    } else if (resolvedEmail.isNotEmpty) {
+      ref.read(customerDisplayNameProvider.notifier).setFromEmail(resolvedEmail);
+    }
+
+    _hasExplicitLocalSession = false;
+    state = AuthState(
+      role: resolvedRole,
+      userId: uid,
+      email: resolvedEmail.isEmpty ? null : resolvedEmail,
+      displayName: resolvedName,
+    );
+  }
 
   /// Signs in with Firebase Email/Password and resolves the user's role from
   /// Firestore `users/{uid}` (defaulting to [UserRole.customer] if absent).
@@ -74,6 +176,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String email,
     required String password,
   }) async {
+    _isSessionActionInFlight = true;
     try {
       final credential = await ref
           .read(authRepositoryProvider)
@@ -85,7 +188,9 @@ class AuthNotifier extends Notifier<AuthState> {
 
       AppUser? profile;
       try {
-        profile = await ref.read(firestoreUserRepositoryProvider).getUser(user.uid);
+        profile = await ref
+            .read(firestoreUserRepositoryProvider)
+            .getUser(user.uid);
       } catch (_) {
         // If Firestore profile read fails transiently, default to customer.
       }
@@ -103,6 +208,7 @@ class AuthNotifier extends Notifier<AuthState> {
         ref.read(customerDisplayNameProvider.notifier).setFromEmail(email);
       }
 
+      _hasExplicitLocalSession = false;
       state = AuthState(
         role: resolvedRole,
         userId: user.uid,
@@ -119,6 +225,8 @@ class AuthNotifier extends Notifier<AuthState> {
       rethrow;
     } catch (_) {
       throw const AuthFailure(AuthErrorMapper.genericMessage);
+    } finally {
+      _isSessionActionInFlight = false;
     }
   }
 
@@ -132,6 +240,7 @@ class AuthNotifier extends Notifier<AuthState> {
     final trimmedName = name.trim();
     final trimmedEmail = email.trim();
 
+    _isSessionActionInFlight = true;
     try {
       final credential = await ref
           .read(authRepositoryProvider)
@@ -154,6 +263,7 @@ class AuthNotifier extends Notifier<AuthState> {
         // fails transiently.
       }
 
+      _hasExplicitLocalSession = false;
       ref.read(customerDisplayNameProvider.notifier).setName(trimmedName);
       state = AuthState(
         role: UserRole.customer,
@@ -171,27 +281,41 @@ class AuthNotifier extends Notifier<AuthState> {
       rethrow;
     } catch (_) {
       throw const AuthFailure(AuthErrorMapper.genericMessage);
+    } finally {
+      _isSessionActionInFlight = false;
     }
   }
 
   /// Signs out from Firebase Auth (when signed in) and clears local state.
   Future<void> signOutFirebase() async {
-    if (state.userId != null) {
-      try {
-        await ref.read(authRepositoryProvider).signOut();
-      } catch (_) {
-        // Always clear local UI session so the user returns to /login.
+    _isSessionActionInFlight = true;
+    try {
+      if (state.userId != null) {
+        try {
+          await ref.read(authRepositoryProvider).signOut();
+        } catch (_) {
+          // Always clear local UI session so the user returns to /login.
+        }
       }
+      _hasExplicitLocalSession = false;
+      ref.read(customerDisplayNameProvider.notifier).clear();
+      state = const AuthState();
+    } finally {
+      _isSessionActionInFlight = false;
     }
-    ref.read(customerDisplayNameProvider.notifier).clear();
-    state = const AuthState();
   }
 
   /// Prototype demo sign-in shortcut (no Firebase session).
-  void signIn(UserRole role) => state = AuthState(role: role);
+  void signIn(UserRole role) {
+    _hasExplicitLocalSession = true;
+    state = AuthState(role: role);
+  }
 
   /// Synchronous local sign-out helper.
-  void signOut() => state = const AuthState();
+  void signOut() {
+    _hasExplicitLocalSession = false;
+    state = const AuthState();
+  }
 
   static String? _resolveName(
     String? profileName,
