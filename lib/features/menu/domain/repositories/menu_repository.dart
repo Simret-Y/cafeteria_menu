@@ -13,4 +13,10 @@ abstract class MenuRepository {
 
   /// Returns all items that belong to the given [category].
   Future<List<MenuItem>> getByCategory(MenuCategory category);
+
+  /// Updates the availability of a menu item by its [id].
+  Future<void> updateAvailability(String id, bool isAvailable);
+
+  /// Emits menu changes in real time when the repository supports it.
+  Stream<List<MenuItem>> watchAll();
 }

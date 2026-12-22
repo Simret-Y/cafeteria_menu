@@ -74,4 +74,42 @@ abstract class Order with _$Order {
   /// Total price: sum of all line-item subtotals.
   double get totalPrice =>
       items.fold(0.0, (sum, item) => sum + item.subtotal);
+
+  Map<String, dynamic> toMap() => {
+        'customerName': customerName,
+        'items': items.map((item) => item.toMap()).toList(),
+        'status': status.name,
+        'createdAt': createdAt.toUtc().toIso8601String(),
+        'estimatedWaitMinutes': estimatedWaitMinutes,
+      };
+
+  factory Order.fromMap(String id, Map<String, dynamic> data) {
+    final rawItems = data['items'];
+    final items = rawItems is List
+        ? rawItems
+            .whereType<Map>()
+            .map((item) => OrderItem.fromMap(
+                  Map<String, dynamic>.from(item),
+                ))
+            .toList()
+        : <OrderItem>[];
+
+    final rawCreatedAt = data['createdAt'];
+    final createdAt = rawCreatedAt is String
+        ? DateTime.tryParse(rawCreatedAt) ?? DateTime.now()
+        : DateTime.now();
+
+    return Order(
+      id: id,
+      customerName: data['customerName'] as String? ?? '',
+      items: items,
+      status: OrderStatus.values.firstWhere(
+        (status) => status.name == data['status'],
+        orElse: () => OrderStatus.placed,
+      ),
+      createdAt: createdAt,
+      estimatedWaitMinutes:
+          (data['estimatedWaitMinutes'] as num?)?.toInt() ?? 10,
+    );
+  }
 }

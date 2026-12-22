@@ -18,4 +18,21 @@ abstract class OrderItem with _$OrderItem {
 
   /// Pre-calculated subtotal for this line item.
   double get subtotal => menuItem.price * quantity;
+
+  Map<String, dynamic> toMap() => {
+        'menuItemId': menuItem.id,
+        'menuItem': menuItem.toFirestore(),
+        'quantity': quantity,
+      };
+
+  factory OrderItem.fromMap(Map<String, dynamic> data) {
+    final menuData = Map<String, dynamic>.from(
+      data['menuItem'] is Map ? data['menuItem'] as Map : const {},
+    );
+    final menuItemId = data['menuItemId'] as String? ?? '';
+    return OrderItem(
+      menuItem: MenuItem.fromFirestore(menuItemId, menuData),
+      quantity: (data['quantity'] as num?)?.toInt() ?? 1,
+    );
+  }
 }

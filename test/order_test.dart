@@ -3,6 +3,7 @@ import 'package:cafeteria_app/features/menu/domain/models/menu_item.dart';
 import 'package:cafeteria_app/features/orders/data/repositories/in_memory_order_repository.dart';
 import 'package:cafeteria_app/features/orders/domain/models/order.dart';
 import 'package:cafeteria_app/features/orders/domain/models/order_item.dart';
+import 'package:cafeteria_app/features/orders/domain/services/estimated_wait_time_calculator.dart';
 import 'package:cafeteria_app/features/orders/presentation/providers/order_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -234,6 +235,52 @@ void main() {
       final state = await container.read(orderProvider.future);
       final found = state.firstWhere((o) => o.id == created.id);
       expect(found.status, OrderStatus.preparing);
+    });
+  });
+
+  group('EstimatedWaitTimeCalculator', () {
+    test('calculates a minimum wait for a small new order', () {
+      const calculator = EstimatedWaitTimeCalculator();
+      expect(
+        calculator.calculate(activeOrders: const [], newOrderItemQuantity: 1),
+        5,
+      );
+    });
+
+    test('increases wait based on active order item quantity', () {
+      const calculator = EstimatedWaitTimeCalculator();
+      final active = Order(
+        id: 'ACTIVE',
+        customerName: 'Customer',
+        items: [OrderItem(menuItem: _chicken, quantity: 4)],
+        status: OrderStatus.preparing,
+        createdAt: DateTime.now(),
+      );
+      expect(
+        calculator.calculate(
+          activeOrders: [active],
+          newOrderItemQuantity: 2,
+        ),
+        12,
+      );
+    });
+
+    test('caps estimated wait at 60 minutes', () {
+      const calculator = EstimatedWaitTimeCalculator();
+      final active = Order(
+        id: 'ACTIVE',
+        customerName: 'Customer',
+        items: [OrderItem(menuItem: _chicken, quantity: 40)],
+        status: OrderStatus.placed,
+        createdAt: DateTime.now(),
+      );
+      expect(
+        calculator.calculate(
+          activeOrders: [active],
+          newOrderItemQuantity: 20,
+        ),
+        60,
+      );
     });
   });
 }

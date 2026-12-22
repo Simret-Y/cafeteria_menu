@@ -18,4 +18,10 @@ abstract class OrderRepository {
 
   /// Transitions [orderId] to the new [status] and returns the updated order.
   Future<Order> updateOrderStatus(String orderId, OrderStatus status);
+
+  /// Emits order changes in real time.
+  Stream<List<Order>> watchAllOrders();
+
+  /// Emits one order in real time.
+  Stream<Order?> watchOrderById(String id);
 }

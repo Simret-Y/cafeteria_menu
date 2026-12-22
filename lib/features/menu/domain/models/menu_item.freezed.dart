@@ -217,8 +217,8 @@ return $default(_that.id,_that.name,_that.description,_that.price,_that.category
 /// @nodoc
 
 
-class _MenuItem implements MenuItem {
-  const _MenuItem({required this.id, required this.name, required this.description, required this.price, required this.category, this.isAvailable = true, this.imageUrl});
+class _MenuItem extends MenuItem {
+  const _MenuItem({required this.id, required this.name, required this.description, required this.price, required this.category, this.isAvailable = true, this.imageUrl}): super._();
   
 
 @override final  String id;

@@ -1,16 +1,33 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'firebase_options.dart';
+import 'features/menu/data/repositories/firestore_menu_repository.dart';
+import 'features/menu/presentation/providers/menu_provider.dart';
+import 'features/orders/data/repositories/firestore_order_repository.dart';
+import 'features/orders/presentation/providers/order_provider.dart';
 import 'features/orders/presentation/screens/order_tracking_screen.dart';
+import 'tool/seed_firestore.dart';
 
-/// Entry point for the Cafeteria App — Milestone 1 prototype.
-///
-/// NOTE: This is a minimal main.dart that shows Tinsae's Order Tracking
-/// screen directly.  Simret's core/ routing layer (go_router + ProviderScope
-/// + AppBottomNav) will wrap this screen once navigation is integrated.
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  try {
+    await seedFirestore();
+  } catch (_) {
+    // Firebase Security Rules may deny writes until they are configured.
+  }
+
   runApp(
-    const ProviderScope(
-      child: CafeteriaApp(),
+    ProviderScope(
+      overrides: [
+        menuRepositoryProvider.overrideWithValue(FirestoreMenuRepository()),
+        orderRepositoryProvider.overrideWithValue(FirestoreOrderRepository()),
+      ],
+      child: const CafeteriaApp(),
     ),
   );
 }

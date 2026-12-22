@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:uuid/uuid.dart';
 import '../../domain/models/order.dart';
 import '../../domain/models/order_item.dart';
@@ -13,14 +15,21 @@ import '../sample_order_data.dart';
 class InMemoryOrderRepository implements OrderRepository {
   final List<Order> _orders = List.from(sampleOrders);
   final _uuid = const Uuid();
+  final StreamController<List<Order>> _ordersController =
+      StreamController<List<Order>>.broadcast();
 
-  @override
-  Future<List<Order>> getAllOrders() async {
-    // Return newest first.
+  Future<List<Order>> _ordered() async {
     final sorted = [..._orders]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return List.unmodifiable(sorted);
   }
+
+  void _emit() {
+    _ordered().then(_ordersController.add);
+  }
+
+  @override
+  Future<List<Order>> getAllOrders() => _ordered();
 
   @override
   Future<Order?> getOrderById(String id) async {
@@ -46,17 +55,31 @@ class InMemoryOrderRepository implements OrderRepository {
       estimatedWaitMinutes: estimatedWaitMinutes,
     );
     _orders.add(order);
+    _emit();
     return order;
   }
 
   @override
   Future<Order> updateOrderStatus(String orderId, OrderStatus status) async {
     final index = _orders.indexWhere((o) => o.id == orderId);
-    if (index == -1) {
-      throw ArgumentError('Order $orderId not found');
-    }
+    if (index == -1) throw ArgumentError('Order $orderId not found');
     final updated = _orders[index].copyWith(status: status);
     _orders[index] = updated;
+    _emit();
     return updated;
+  }
+
+  @override
+  Stream<List<Order>> watchAllOrders() async* {
+    yield await _ordered();
+    yield* _ordersController.stream;
+  }
+
+  @override
+  Stream<Order?> watchOrderById(String id) async* {
+    yield await getOrderById(id);
+    await for (final orders in _ordersController.stream) {
+      yield orders.where((order) => order.id == id).firstOrNull;
+    }
   }
 }
