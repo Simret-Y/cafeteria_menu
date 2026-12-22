@@ -5,6 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('FormValidators', () {
+    test('rejects empty and too-short full names', () {
+      expect(FormValidators.fullName(''), isNotNull);
+      expect(FormValidators.fullName('   '), isNotNull);
+      expect(FormValidators.fullName('A'), isNotNull);
+      expect(FormValidators.fullName('Meresiet Zekiros'), isNull);
+    });
+
     test('rejects empty and malformed emails', () {
       expect(FormValidators.email(''), isNotNull);
       expect(FormValidators.email('not-an-email'), isNotNull);
