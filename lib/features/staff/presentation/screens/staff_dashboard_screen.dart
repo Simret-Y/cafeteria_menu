@@ -187,7 +187,9 @@ class _OrderCard extends StatelessWidget {
 
   OrderStatus? _nextStatus(OrderStatus current) {
     switch (current) {
-      case OrderStatus.placed:
+      case OrderStatus.pending:
+        return OrderStatus.accepted;
+      case OrderStatus.accepted:
         return OrderStatus.preparing;
       case OrderStatus.preparing:
         return OrderStatus.ready;
@@ -221,8 +223,10 @@ class _StatusChip extends StatelessWidget {
   Color _color(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     switch (status) {
-      case OrderStatus.placed:
+      case OrderStatus.pending:
         return cs.primary;
+      case OrderStatus.accepted:
+        return cs.secondary;
       case OrderStatus.preparing:
         return Colors.orange;
       case OrderStatus.ready:

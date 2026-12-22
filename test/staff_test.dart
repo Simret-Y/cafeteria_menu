@@ -61,8 +61,8 @@ void main() {
       expect(find.text('Manager'), findsOneWidget);
     });
 
-    test('OrderStatus.placed.isActive is true', () {
-      expect(OrderStatus.placed.isActive, isTrue);
+    test('OrderStatus.pending.isActive is true', () {
+      expect(OrderStatus.pending.isActive, isTrue);
     });
 
     test('OrderStatus.completed.isActive is false', () {

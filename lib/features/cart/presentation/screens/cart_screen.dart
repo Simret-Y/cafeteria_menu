@@ -77,7 +77,7 @@ class CartScreen extends ConsumerWidget {
                           child: Row(
                             children: [
                               MealVisual(
-                                imageKey: entry.menuItem.imageUrl,
+                                imageKey: entry.menuItem.imageUrl ?? 'snack',
                                 size: 48,
                                 iconSize: 24,
                               ),

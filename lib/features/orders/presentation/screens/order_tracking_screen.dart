@@ -105,8 +105,8 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
     Order? trackedOrder,
     CheckoutOrder? checkoutOrder,
   ) {
-    // Use tracked order status if available, otherwise show 'placed'.
-    final status = trackedOrder?.status ?? OrderStatus.placed;
+    // Use tracked order status if available, otherwise show 'pending'.
+    final status = trackedOrder?.status ?? OrderStatus.pending;
     final orderId = trackedOrder?.id ?? checkoutOrder?.orderId ?? '';
     final customerName =
         trackedOrder?.customerName ?? checkoutOrder?.customerName ?? '';
@@ -211,7 +211,8 @@ class _StatusStepper extends StatelessWidget {
   final OrderStatus currentStatus;
 
   static const _steps = [
-    OrderStatus.placed,
+    OrderStatus.pending,
+    OrderStatus.accepted,
     OrderStatus.preparing,
     OrderStatus.ready,
     OrderStatus.completed,
