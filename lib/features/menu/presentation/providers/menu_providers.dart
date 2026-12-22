@@ -3,8 +3,10 @@
 // customer screens can build and test independently. Reconcile or replace with
 // Tinsae's menu providers once merged.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../../data/repositories/in_memory_menu_repository.dart';
+import '../../data/repositories/firestore_menu_repository.dart';
 import '../../domain/entities/menu_item.dart';
 import '../../domain/repositories/menu_repository.dart';
 
@@ -47,6 +49,42 @@ class MenuCatalogNotifier extends Notifier<List<MenuItem>> {
 final menuItemsProvider = NotifierProvider<MenuCatalogNotifier, List<MenuItem>>(
   MenuCatalogNotifier.new,
 );
+
+final firestoreMenuRepositoryProvider = Provider<FirestoreMenuRepository>(
+  (ref) => FirestoreMenuRepository(),
+);
+
+final managerMenuItemsProvider = StreamProvider<List<MenuItem>>((ref) {
+  if (Firebase.apps.isEmpty) return Stream<List<MenuItem>>.value(const []);
+  return ref.watch(firestoreMenuRepositoryProvider).watchAllItems();
+});
+
+class MenuAvailabilityNotifier extends AsyncNotifier<void> {
+  @override
+  Future<void> build() async {}
+
+  Future<bool> updateAvailability(String itemId, bool isAvailable) async {
+    state = const AsyncLoading();
+    try {
+      await ref
+          .read(firestoreMenuRepositoryProvider)
+          .updateAvailability(itemId, isAvailable);
+      ref
+          .read(menuItemsProvider.notifier)
+          .setAvailability(itemId, isAvailable);
+      state = const AsyncData(null);
+      return true;
+    } catch (error, stackTrace) {
+      state = AsyncError(error, stackTrace);
+      return false;
+    }
+  }
+}
+
+final menuAvailabilityUpdateProvider =
+    AsyncNotifierProvider<MenuAvailabilityNotifier, void>(
+      MenuAvailabilityNotifier.new,
+    );
 
 /// Available category filter labels, starting with 'All'.
 final menuCategoriesProvider = Provider<List<String>>((ref) {

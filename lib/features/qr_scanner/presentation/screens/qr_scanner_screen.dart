@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../../core/widgets/app_bottom_nav.dart';
-import '../../../cart/presentation/providers/cart_providers.dart';
+import '../../../orders/domain/entities/order_status.dart';
 import '../../../staff/presentation/providers/staff_providers.dart';
 
 class QrScannerScreen extends ConsumerStatefulWidget {
@@ -31,11 +31,8 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
   void _verifyCode(String rawCode) {
     final code = rawCode.trim();
     if (code.isEmpty) return;
-    final validIds = ref
-        .read(cartProvider)
-        .placedOrders
-        .map((order) => order.orderId)
-        .toSet();
+    final orders = ref.read(incomingOrdersProvider).value ?? const [];
+    final validIds = orders.map((order) => order.id).toSet();
 
     if (!validIds.contains(code)) {
       setState(() {
@@ -47,15 +44,20 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
     }
 
     ref
-        .read(staffOrderStatusProvider.notifier)
-        .updateStatus(code, OrderPreparationStatus.collected);
-    _scannerController.stop();
-    setState(() {
-      _cameraActive = false;
-      _hasVerified = true;
-      _resultValid = true;
-      _resultMessage = '$code verified. Pickup completed.';
-    });
+        .read(staffOrderStatusUpdateProvider.notifier)
+        .updateStatus(code, OrderStatus.completed)
+        .then((saved) {
+          if (!mounted) return;
+          _scannerController.stop();
+          setState(() {
+            _cameraActive = false;
+            _hasVerified = true;
+            _resultValid = saved;
+            _resultMessage = saved
+                ? '$code verified. Pickup completed.'
+                : 'Could not complete pickup for $code';
+          });
+        });
   }
 
   @override

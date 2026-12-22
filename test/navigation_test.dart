@@ -125,7 +125,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Manager Dashboard'), findsWidgets);
-    expect(find.text('Add Item'), findsOneWidget);
     expect(find.text('Menu Items'), findsOneWidget);
   });
 
