@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/app_bottom_nav.dart';
+import '../../../../core/widgets/async_state_views.dart';
 import '../../../auth/presentation/providers/auth_form_providers.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../cart/presentation/providers/cart_providers.dart';
@@ -12,13 +14,15 @@ import '../providers/menu_providers.dart';
 import '../widgets/meal_visual.dart';
 
 /// Customer home screen displaying daily menu highlights, category filtering,
-/// search, and quick cart additions.
+/// search, pull-to-refresh, async loading/error/empty states, and quick cart
+/// additions.
 class CustomerHomeScreen extends ConsumerWidget {
   const CustomerHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final displayName = ref.watch(customerDisplayNameProvider);
+    final catalogAsync = ref.watch(menuCatalogProvider);
     final categories = ref.watch(menuCategoriesProvider);
     final selectedCategory = ref.watch(selectedMenuCategoryProvider);
     final searchQuery = ref.watch(menuSearchQueryProvider);
@@ -59,155 +63,203 @@ class CustomerHomeScreen extends ConsumerWidget {
         ],
       ),
       bottomNavigationBar: const AppBottomNav(),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            color: theme.colorScheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Welcome, ${displayName ?? 'Customer'}!',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: theme.colorScheme.onPrimaryContainer,
-                            fontWeight: FontWeight.bold,
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(menuCatalogProvider.notifier).refresh(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              color: theme.colorScheme.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Welcome, ${displayName ?? 'Customer'}!',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Browse today\'s menu and pre-order to skip the queue.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onPrimaryContainer,
+                          const SizedBox(height: 4),
+                          Text(
+                            'Browse today\'s menu and pre-order to skip the queue.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton.tonal(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                    ),
-                    onPressed: () => context.push(AppRoutes.recommendations),
-                    child: const Text('AI Picks'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            key: const ValueKey('menu_search_field'),
-            decoration: InputDecoration(
-              hintText: 'Search meals, drinks, or snacks...',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: searchQuery.isNotEmpty
-                  ? IconButton(
-                      onPressed: () =>
-                          ref.read(menuSearchQueryProvider.notifier).clear(),
-                      icon: const Icon(Icons.clear),
-                    )
-                  : null,
-            ),
-            onChanged: (value) =>
-                ref.read(menuSearchQueryProvider.notifier).update(value),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 40,
-            child: categories.when(
-              data: (categoryList) => ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: categoryList.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final category = categoryList[index];
-                  return ChoiceChip(
-                    label: Text(category),
-                    selected: category == selectedCategory,
-                    onSelected: (_) => ref
-                        .read(selectedMenuCategoryProvider.notifier)
-                        .select(category),
-                  );
-                },
-              ),
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const SizedBox.shrink(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            "TODAY'S MENU",
-            style: theme.textTheme.titleSmall?.copyWith(
-              letterSpacing: 1.1,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 12),
-          items.when(
-            data: (filteredItems) {
-              if (filteredItems.isEmpty) {
-                final catalogIsEmpty = ref
-                    .watch(menuItemsProvider)
-                    .maybeWhen(
-                      data: (allItems) => allItems.isEmpty,
-                      orElse: () => false,
-                    );
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.search_off,
-                        size: 48,
-                        color: theme.colorScheme.onSurfaceVariant,
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        catalogIsEmpty
-                            ? 'No menu items are currently available.'
-                            : 'No menu items match your filter.',
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
-                    ],
-                  ),
-                );
-              }
-              return Column(
-                children: [
-                  for (final item in filteredItems) ...[
-                    _MenuItemCard(item: item),
-                    const SizedBox(height: 12),
+                      onPressed: () => context.push(AppRoutes.recommendations),
+                      child: const Text('AI Picks'),
+                    ),
                   ],
-                ],
-              );
-            },
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 32),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (error, _) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
-              child: Column(
-                children: [
-                  const Icon(Icons.cloud_off, size: 48),
-                  const SizedBox(height: 8),
-                  Text('Unable to load the menu: $error'),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: () => ref.invalidate(menuItemsProvider),
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Retry'),
-                  ),
-                ],
+                ),
               ),
             ),
+            const SizedBox(height: 16),
+            ...catalogAsync.when(
+              loading: () => const [
+                SizedBox(
+                  height: 260,
+                  child: AppLoadingView(message: "Loading today's menu..."),
+                ),
+              ],
+              error: (error, _) => [
+                SizedBox(
+                  height: 280,
+                  child: AppErrorView(
+                    title: "Couldn't load menu",
+                    message: error is ApiException
+                        ? error.message
+                        : 'Unable to load the menu right now. Please try again.',
+                    onRetry: () =>
+                        ref.read(menuCatalogProvider.notifier).refresh(),
+                  ),
+                ),
+              ],
+              data: (catalog) => [
+                if (catalog.isFromCache) ...[
+                  _OfflineCacheBanner(
+                    onRetry: () =>
+                        ref.read(menuCatalogProvider.notifier).refresh(),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (catalog.items.isEmpty)
+                  SizedBox(
+                    height: 260,
+                    child: AppEmptyView(
+                      title: 'No menu items available',
+                      message: 'Check back later or pull down to refresh.',
+                      icon: Icons.restaurant_menu,
+                      actionLabel: 'Refresh',
+                      onAction: () =>
+                          ref.read(menuCatalogProvider.notifier).refresh(),
+                    ),
+                  )
+                else ...[
+                  TextField(
+                    key: const ValueKey('menu_search_field'),
+                    decoration: InputDecoration(
+                      hintText: 'Search meals, drinks, or snacks...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: searchQuery.isNotEmpty
+                          ? IconButton(
+                              onPressed: () => ref
+                                  .read(menuSearchQueryProvider.notifier)
+                                  .clear(),
+                              icon: const Icon(Icons.clear),
+                            )
+                          : null,
+                    ),
+                    onChanged: (value) =>
+                        ref.read(menuSearchQueryProvider.notifier).update(value),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 40,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: categories.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final category = categories[index];
+                        return ChoiceChip(
+                          label: Text(category),
+                          selected: category == selectedCategory,
+                          onSelected: (_) => ref
+                              .read(selectedMenuCategoryProvider.notifier)
+                              .select(category),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    "TODAY'S MENU",
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      letterSpacing: 1.1,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.search_off,
+                            size: 48,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text('No menu items match your filter.'),
+                        ],
+                      ),
+                    )
+                  else
+                    for (final item in items) ...[
+                      _MenuItemCard(item: item),
+                      const SizedBox(height: 12),
+                    ],
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OfflineCacheBanner extends StatelessWidget {
+  const _OfflineCacheBanner({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('menu_offline_cache_banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.cloud_off,
+            size: 18,
+            color: colorScheme.onSecondaryContainer,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Showing cached menu. Pull down to refresh.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSecondaryContainer,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            child: const Text('Retry'),
           ),
         ],
       ),
@@ -239,10 +291,7 @@ class _MenuItemCard extends ConsumerWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              MealVisual(
-                imageKey: item.imageUrl,
-                imageUrl: item.remoteImageUrl,
-              ),
+              MealVisual(imageKey: item.imageUrl),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

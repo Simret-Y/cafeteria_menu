@@ -6,6 +6,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/validators/form_validators.dart';
 import '../providers/auth_form_providers.dart';
 import '../providers/auth_providers.dart';
+import '../providers/auth_ui_state_providers.dart';
+import '../widgets/auth_error_banner.dart';
 
 /// Registration screen with form validation and prototype role assignment.
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -35,6 +37,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Widget build(BuildContext context) {
     final selectedRole = ref.watch(selectedRegisterRoleProvider);
     final obscurePassword = ref.watch(registerObscurePasswordProvider);
+    final isSubmitting = ref.watch(authSubmittingProvider);
+    final errorMessage = ref.watch(authErrorMessageProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -143,10 +147,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       },
                     ),
                     const SizedBox(height: 24),
+                    AuthErrorBanner(message: errorMessage),
+                    if (errorMessage != null && errorMessage.trim().isNotEmpty)
+                      const SizedBox(height: 12),
                     FilledButton(
                       key: const ValueKey('register_submit_button'),
-                      onPressed: () => _submit(selectedRole),
-                      child: const Text('Register Account'),
+                      onPressed: isSubmitting
+                          ? null
+                          : () => _submit(selectedRole),
+                      child: isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Register Account'),
                     ),
                     const SizedBox(height: 12),
                     TextButton(

@@ -1,53 +1,11 @@
-import 'package:cafeteria_app/main.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:cafeteria_app/features/cart/data/repositories/in_memory_cart_repository.dart';
-import 'package:cafeteria_app/features/cart/domain/entities/cart_item.dart';
-import 'package:cafeteria_app/features/cart/domain/entities/checkout_order.dart';
-import 'package:cafeteria_app/features/cart/domain/repositories/cart_repository.dart';
-import 'package:cafeteria_app/features/cart/domain/repositories/order_repository.dart';
-import 'package:cafeteria_app/features/cart/presentation/providers/cart_providers.dart';
-import 'package:cafeteria_app/features/menu/data/repositories/in_memory_menu_repository.dart';
-import 'package:cafeteria_app/features/menu/presentation/providers/menu_providers.dart';
-
-class _InMemoryTestOrderRepository implements OrderRepository {
-  _InMemoryTestOrderRepository(this._cartRepository);
-
-  final CartRepository _cartRepository;
-
-  @override
-  Future<CheckoutOrder> submitOrder({
-    required List<CartItem> items,
-    required String customerName,
-    required String phoneNumber,
-    required String pickupNote,
-    required PaymentMethod paymentMethod,
-  }) async {
-    return _cartRepository.submitOrder(
-      customerName: customerName,
-      phoneNumber: phoneNumber,
-      pickupNote: pickupNote,
-      paymentMethod: paymentMethod,
-    );
-  }
-}
+import 'helpers/test_app.dart';
 
 Future<void> _signInAsCustomer(WidgetTester tester) async {
-  final cartRepository = InMemoryCartRepository();
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        menuRepositoryProvider.overrideWithValue(InMemoryMenuRepository()),
-        cartRepositoryProvider.overrideWithValue(cartRepository),
-        orderRepositoryProvider.overrideWithValue(
-          _InMemoryTestOrderRepository(cartRepository),
-        ),
-      ],
-      child: const CafeteriaApp(),
-    ),
-  );
+  await tester.pumpWidget(buildTestApp());
   await tester.pumpAndSettle();
 
   final customerButton = find.text('Continue as Customer');
@@ -57,8 +15,12 @@ Future<void> _signInAsCustomer(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('Customer menu, details, cart, and checkout flow', () {
-    testWidgets('CustomerHomeScreen displays sample menu items and prices', (
+    testWidgets('CustomerHomeScreen displays API menu items and prices', (
       WidgetTester tester,
     ) async {
       await _signInAsCustomer(tester);
@@ -165,7 +127,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Order Placed'), findsOneWidget);
-        expect(find.textContaining('ORD-'), findsOneWidget);
+        expect(find.text('Order ID: order_123'), findsOneWidget);
+        expect(find.text('Pickup Token: A123'), findsOneWidget);
       },
     );
   });

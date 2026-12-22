@@ -1,18 +1,18 @@
 // TEMPORARY INTEGRATION DEPENDENCY (Member 3 — Tinsae Aysheshim):
 // Created so Member 2's Cart and Checkout screens can build and test
-// independently. Reconcile or replace with Tinsae's cart and order Riverpod
-// providers once merged.
+// independently. Reconcile or replace with Tinsae's canonical cart and order
+// Riverpod providers once merged.
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import '../../../../core/network/api_client_provider.dart';
-import '../../data/repositories/api_order_repository.dart';
 import '../../../menu/domain/entities/menu_item.dart';
+import '../../data/datasources/cart_local_data_source.dart';
 import '../../data/repositories/in_memory_cart_repository.dart';
 import '../../domain/entities/cart_item.dart';
 import '../../domain/entities/checkout_order.dart';
 import '../../domain/repositories/cart_repository.dart';
-import '../../domain/repositories/order_repository.dart';
 
 part 'cart_providers.freezed.dart';
 
@@ -26,8 +26,6 @@ abstract class CartState with _$CartState {
     @Default(PaymentMethod.counter) PaymentMethod selectedPaymentMethod,
     CheckoutOrder? lastPlacedOrder,
     @Default([]) List<CheckoutOrder> placedOrders,
-    @Default(false) bool isSubmitting,
-    String? submissionError,
   }) = _CartState;
 
   double get totalPrice =>
@@ -53,132 +51,186 @@ final cartRepositoryProvider = Provider<CartRepository>(
   (ref) => InMemoryCartRepository(),
 );
 
-final orderRepositoryProvider = Provider<OrderRepository>(
-  (ref) => ApiOrderRepository(ref.watch(apiClientProvider)),
+/// Provides the `shared_preferences`-backed [CartLocalDataSource].
+final cartLocalDataSourceProvider = Provider<CartLocalDataSource>(
+  (ref) => CartLocalDataSource(),
 );
 
-/// Manages cart items, quantities, payment selection, and checkout submission.
+/// Tracks the latest cart persistence error, if any.
+class CartPersistenceErrorNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void setError(String? message) => state = message;
+
+  void clear() => state = null;
+}
+
+final cartPersistenceErrorProvider =
+    NotifierProvider<CartPersistenceErrorNotifier, String?>(
+      CartPersistenceErrorNotifier.new,
+    );
+
+/// Manages cart items, quantities, payment selection, local persistence via
+/// [CartLocalDataSource], and checkout submission.
 class CartNotifier extends Notifier<CartState> {
+  Future<void> _writeQueue = Future<void>.value();
+  bool _hasMutated = false;
+  Future<void>? _hydrationFuture;
+
   @override
   CartState build() {
     final repo = ref.watch(cartRepositoryProvider);
+    _hasMutated = false;
+    _writeQueue = Future<void>.value();
+    _hydrationFuture = _hydrateFromStorage();
+    unawaited(_hydrationFuture);
+
     return CartState(
       items: repo.getItems(),
       placedOrders: repo.getPlacedOrders(),
     );
   }
 
+  /// Awaits initial restoration of persisted cart items (useful for tests).
+  Future<void> waitForHydration() async {
+    await (_hydrationFuture ?? Future<void>.value());
+  }
+
+  /// Awaits all queued persistence writes (useful for tests).
+  Future<void> waitForPersistence() => _writeQueue;
+
+  Future<void> _hydrateFromStorage() async {
+    try {
+      final restored = await ref.read(cartLocalDataSourceProvider).loadCart();
+      if (!ref.mounted || _hasMutated || restored.isEmpty) return;
+
+      final repo = ref.read(cartRepositoryProvider);
+      repo.clear();
+      for (final entry in restored) {
+        if (entry.quantity > 0 && entry.menuItem.isAvailable) {
+          repo.addItem(entry.menuItem, quantity: entry.quantity);
+        }
+      }
+      state = state.copyWith(items: repo.getItems());
+      ref.read(cartPersistenceErrorProvider.notifier).clear();
+    } catch (_) {
+      if (!ref.mounted) return;
+      ref
+          .read(cartPersistenceErrorProvider.notifier)
+          .setError('Unable to restore your saved cart.');
+    }
+  }
+
+  void _enqueuePersist(List<CartItem> items) {
+    final snapshot = List<CartItem>.unmodifiable(items);
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        await ref.read(cartLocalDataSourceProvider).saveCart(snapshot);
+        if (ref.mounted) {
+          ref.read(cartPersistenceErrorProvider.notifier).clear();
+        }
+      } catch (_) {
+        if (ref.mounted) {
+          ref
+              .read(cartPersistenceErrorProvider.notifier)
+              .setError('Unable to save cart changes.');
+        }
+      }
+    });
+  }
+
   void addItem(MenuItem item, {int quantity = 1}) {
-    if (state.isSubmitting) return;
+    if (!item.isAvailable || quantity <= 0) return;
+
+    _hasMutated = true;
     final updated = ref
         .read(cartRepositoryProvider)
         .addItem(item, quantity: quantity);
     state = state.copyWith(items: updated);
+    _enqueuePersist(updated);
   }
 
   void incrementQuantity(String menuItemId) {
-    if (state.isSubmitting) return;
-    final current = state.items.firstWhere(
+    final index = state.items.indexWhere(
       (entry) => entry.menuItem.id == menuItemId,
     );
+    if (index < 0) return;
+
+    _hasMutated = true;
+    final current = state.items[index];
     final updated = ref
         .read(cartRepositoryProvider)
         .updateQuantity(menuItemId, current.quantity + 1);
     state = state.copyWith(items: updated);
+    _enqueuePersist(updated);
   }
 
   void decrementQuantity(String menuItemId) {
-    if (state.isSubmitting) return;
-    final current = state.items.firstWhere(
+    final index = state.items.indexWhere(
       (entry) => entry.menuItem.id == menuItemId,
     );
+    if (index < 0) return;
+
+    _hasMutated = true;
+    final current = state.items[index];
     final updated = ref
         .read(cartRepositoryProvider)
         .updateQuantity(menuItemId, current.quantity - 1);
     state = state.copyWith(items: updated);
+    _enqueuePersist(updated);
   }
 
   void removeItem(String menuItemId) {
-    if (state.isSubmitting) return;
+    final exists = state.items.any((entry) => entry.menuItem.id == menuItemId);
+    if (!exists) return;
+
+    _hasMutated = true;
     final updated = ref.read(cartRepositoryProvider).removeItem(menuItemId);
     state = state.copyWith(items: updated);
+    _enqueuePersist(updated);
   }
 
   void clearCart() {
-    if (state.isSubmitting) return;
+    _hasMutated = true;
     final updated = ref.read(cartRepositoryProvider).clear();
     state = state.copyWith(items: updated);
+    _enqueuePersist(updated);
+  }
+
+  /// Clears the in-memory and persisted cart and waits for storage cleanup.
+  Future<void> clearCartAndWait() async {
+    clearCart();
+    await waitForPersistence();
   }
 
   void selectPaymentMethod(PaymentMethod method) {
-    if (state.isSubmitting) return;
     state = state.copyWith(selectedPaymentMethod: method);
   }
 
-  Future<CheckoutOrder> submitOrder({
+  /// Prototype in-memory order submission kept only for compatibility with
+  /// legacy callers. [CheckoutScreen] submits via `OrderApiService`.
+  CheckoutOrder submitOrder({
     required String customerName,
     required String phoneNumber,
     String pickupNote = '',
   }) {
-    if (state.isSubmitting) {
-      throw const OrderSubmissionException(
-        'An order is already being submitted.',
-      );
-    }
-    if (state.items.isEmpty) {
-      throw const OrderSubmissionException(
-        'Add an item to your cart before placing an order.',
-      );
-    }
-
-    final cartItems = List<CartItem>.unmodifiable(state.items);
-    state = state.copyWith(isSubmitting: true, submissionError: null);
-
-    return _submitOrder(
-      cartItems: cartItems,
+    final repo = ref.read(cartRepositoryProvider);
+    final order = repo.submitOrder(
       customerName: customerName,
       phoneNumber: phoneNumber,
       pickupNote: pickupNote,
+      paymentMethod: state.selectedPaymentMethod,
     );
-  }
-
-  Future<CheckoutOrder> _submitOrder({
-    required List<CartItem> cartItems,
-    required String customerName,
-    required String phoneNumber,
-    required String pickupNote,
-  }) async {
-    try {
-      final order = await ref
-          .read(orderRepositoryProvider)
-          .submitOrder(
-            items: cartItems,
-            customerName: customerName,
-            phoneNumber: phoneNumber,
-            pickupNote: pickupNote,
-            paymentMethod: state.selectedPaymentMethod,
-          );
-
-      final remainingItems = ref.read(cartRepositoryProvider).clear();
-      state = state.copyWith(
-        items: remainingItems,
-        lastPlacedOrder: order,
-        placedOrders: [order, ...state.placedOrders],
-        isSubmitting: false,
-        submissionError: null,
-      );
-      return order;
-    } on OrderSubmissionException catch (error) {
-      state = state.copyWith(
-        isSubmitting: false,
-        submissionError: error.message,
-      );
-      rethrow;
-    } finally {
-      if (state.isSubmitting) {
-        state = state.copyWith(isSubmitting: false);
-      }
-    }
+    _hasMutated = true;
+    final remaining = repo.getItems();
+    state = state.copyWith(
+      items: remaining,
+      lastPlacedOrder: order,
+      placedOrders: repo.getPlacedOrders(),
+    );
+    _enqueuePersist(remaining);
+    return order;
   }
 }
 
