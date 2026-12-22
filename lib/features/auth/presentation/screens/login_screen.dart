@@ -1,4 +1,3 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +8,6 @@ import '../providers/auth_form_providers.dart';
 import '../providers/auth_providers.dart';
 import '../providers/auth_ui_state_providers.dart';
 import '../widgets/auth_error_banner.dart';
-import '../../domain/auth_error_mapper.dart';
 
 /// Customer, staff, and manager login screen with form validation and
 /// prototype role-selection shortcuts.
@@ -199,35 +197,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submitForm(UserRole role) async {
+    if (ref.read(authSubmittingProvider)) return;
+
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    ref.read(authSubmittingProvider.notifier).setSubmitting(true);
     ref.read(authErrorMessageProvider.notifier).clear();
+    ref.read(authSubmittingProvider.notifier).setSubmitting(true);
+
     try {
-      if (Firebase.apps.isNotEmpty) {
-        await ref.read(authRepositoryProvider).signIn(
-          _emailController.text,
-          _passwordController.text,
-        );
+      final resolvedRole = await ref
+          .read(authProvider.notifier)
+          .signInWithEmailPassword(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+      if (mounted) {
+        _navigateForRole(resolvedRole);
       }
-      ref
-          .read(customerDisplayNameProvider.notifier)
-          .setFromEmail(_emailController.text);
-      ref.read(authProvider.notifier).signIn(role);
-      if (mounted) _navigateForRole(role);
-    } catch (error) {
+    } on AuthFailure catch (e) {
+      if (mounted) {
+        ref.read(authErrorMessageProvider.notifier).setError(e.message);
+      }
+    } catch (_) {
       if (mounted) {
         ref
             .read(authErrorMessageProvider.notifier)
-            .setError(mapAuthError(error));
+            .setError('Unable to sign in. Please try again.');
       }
     } finally {
-      ref.read(authSubmittingProvider.notifier).setSubmitting(false);
+      if (mounted) {
+        ref.read(authSubmittingProvider.notifier).setSubmitting(false);
+      }
     }
   }
 
   void _demoSignIn(UserRole role) {
+    ref.read(authErrorMessageProvider.notifier).clear();
     ref.read(customerDisplayNameProvider.notifier).clear();
     ref.read(authProvider.notifier).signIn(role);
     _navigateForRole(role);

@@ -217,5 +217,49 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'handles HTTP 409 unavailable-item conflict and preserves cart',
+      (WidgetTester tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final cartStorage = CartLocalDataSource(preferences: prefs);
+        final orderApi = OrderApiService(
+          baseUrl: testBaseUrl,
+          getAuthToken: () async => 'firebase-token-abc',
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({
+                'detail': "Menu item 'meal-chicken-sandwich' is not available",
+              }),
+              409,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            orderApiService: orderApi,
+            cartLocalDataSource: cartStorage,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _goToCheckoutWithOneItem(tester);
+
+        final placeButton = find.byKey(const ValueKey('place_order_button'));
+        await tester.ensureVisible(placeButton);
+        await tester.tap(placeButton);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('checkout_error_banner')),
+          findsOneWidget,
+        );
+        expect(
+          find.text("Menu item 'meal-chicken-sandwich' is not available"),
+          findsWidgets,
+        );
+        expect(await cartStorage.loadCart(), hasLength(1));
+      },
+    );
   });
 }

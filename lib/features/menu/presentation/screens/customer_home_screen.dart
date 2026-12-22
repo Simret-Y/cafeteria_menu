@@ -53,10 +53,11 @@ class CustomerHomeScreen extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Sign Out',
-            onPressed: () {
-              ref.read(customerDisplayNameProvider.notifier).clear();
-              ref.read(authProvider.notifier).signOut();
-              context.go(AppRoutes.login);
+            onPressed: () async {
+              await ref.read(authProvider.notifier).signOutFirebase();
+              if (context.mounted) {
+                context.go(AppRoutes.login);
+              }
             },
             icon: const Icon(Icons.logout),
           ),

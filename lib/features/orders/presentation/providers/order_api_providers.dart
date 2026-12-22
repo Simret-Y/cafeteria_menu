@@ -1,14 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/datasources/order_api_service.dart';
 
 /// Injectable Firebase ID token provider for protected Order API endpoints.
 ///
-/// Defaults to returning `null` until Tinsae's Firebase Auth `AuthRepository`
-/// is merged. Override this provider in `ProviderScope` (or tests) to supply
-/// the active user's ID token (`Authorization: Bearer <token>`).
+/// Defaults to the active Firebase Auth user's ID token via
+/// [authRepositoryProvider]. Override in tests to inject fake tokens.
 final authTokenProvider = Provider<AuthTokenProvider>(
-  (ref) => () async => null,
+  (ref) => () => ref.read(authRepositoryProvider).getIdToken(),
 );
 
 /// Provides the FastAPI [OrderApiService] wired to [authTokenProvider].

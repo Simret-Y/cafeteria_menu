@@ -9,7 +9,7 @@ const _burger = MenuItem(
   name: 'Chicken Burger',
   description: 'Fresh chicken burger',
   price: 250.0,
-  imageUrl: '',
+  imageUrl: null,
   category: 'Fast Food',
   isAvailable: true,
   prepTimeMinutes: 15,
@@ -49,7 +49,7 @@ void main() {
       expect(decoded, isNotNull);
       expect(decoded!.items.single.id, 'pasta_01');
       expect(decoded.items.single.price, 180.0);
-      expect(decoded.items.single.imageUrl, '');
+      expect(decoded.items.single.imageUrl, isNull);
       expect(decoded.items.single.prepTimeMinutes, 12);
     });
 

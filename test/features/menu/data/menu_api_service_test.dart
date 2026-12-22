@@ -39,7 +39,7 @@ void main() {
 
       final domain = dto.toDomain();
       expect(domain.id, 'burger_01');
-      expect(domain.imageUrl, '');
+      expect(domain.imageUrl, isNull);
       expect(domain.prepTimeMinutes, 15);
     });
 

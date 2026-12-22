@@ -15,7 +15,6 @@ abstract class MenuItem with _$MenuItem {
     required String description,
     required double price,
     String? imageUrl,
-    String? remoteImageUrl,
     required String category,
     required bool isAvailable,
     @Default(10) int prepTimeMinutes,
@@ -31,7 +30,6 @@ abstract class MenuItem with _$MenuItem {
         'category': category,
         'isAvailable': isAvailable,
         'preparationTime': prepTimeMinutes,
-        'remoteImageUrl': remoteImageUrl,
       };
 
   factory MenuItem.fromJson(Map<String, dynamic> json, {String? documentId}) {
@@ -41,8 +39,6 @@ abstract class MenuItem with _$MenuItem {
       description: json['description'] as String? ?? '',
       price: (json['price'] as num?)?.toDouble() ?? 0,
       imageUrl: json['imageUrl'] as String?,
-      remoteImageUrl:
-          json['remoteImageUrl'] as String? ?? json['image_url'] as String?,
       category: json['category'] as String? ?? 'Uncategorized',
       isAvailable: json['isAvailable'] as bool? ?? true,
       prepTimeMinutes:
