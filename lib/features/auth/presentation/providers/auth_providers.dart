@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../domain/auth_repository.dart';
 
 /// Prototype roles supported by the app.
 ///
@@ -31,4 +32,12 @@ class AuthNotifier extends Notifier<AuthState> {
 
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(
   AuthNotifier.new,
+);
+
+final authRepositoryProvider = Provider<AuthRepository>(
+  (_) => FirebaseAuthRepository(),
+);
+
+final firebaseAuthStateProvider = StreamProvider(
+  (ref) => ref.watch(authRepositoryProvider).authStateChanges(),
 );

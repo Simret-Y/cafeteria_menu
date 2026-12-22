@@ -291,7 +291,7 @@ class _MenuItemCard extends ConsumerWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              MealVisual(imageKey: item.imageUrl),
+              MealVisual(imageKey: item.imageUrl ?? 'meal'),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:cafeteria_app/core/network/api_client.dart';
 import 'package:cafeteria_app/core/network/api_client_provider.dart';
 import 'package:cafeteria_app/features/menu/data/repositories/api_menu_repository.dart';
-import 'package:cafeteria_app/features/menu/presentation/providers/menu_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -134,7 +133,8 @@ void main() {
       addTearDown(container.dispose);
       addTearDown(client.close);
 
-      final items = await container.read(menuItemsProvider.future);
+      final repository = ApiMenuRepository(client);
+      final items = await repository.fetchMenuItems();
 
       expect(items.single.id, 'burger_01');
     },

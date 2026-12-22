@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import '../providers/auth_form_providers.dart';
 import '../providers/auth_providers.dart';
 import '../providers/auth_ui_state_providers.dart';
 import '../widgets/auth_error_banner.dart';
+import '../../domain/auth_error_mapper.dart';
 
 /// Registration screen with form validation and prototype role assignment.
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -178,22 +180,42 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     );
   }
 
-  void _submit(UserRole role) {
+  Future<void> _submit(UserRole role) async {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    ref
-        .read(customerDisplayNameProvider.notifier)
-        .setName(_nameController.text);
-    ref.read(authProvider.notifier).signIn(role);
+    ref.read(authSubmittingProvider.notifier).setSubmitting(true);
+    ref.read(authErrorMessageProvider.notifier).clear();
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        await ref.read(authRepositoryProvider).register(
+          _emailController.text,
+          _passwordController.text,
+          displayName: _nameController.text,
+        );
+      }
+      ref
+          .read(customerDisplayNameProvider.notifier)
+          .setName(_nameController.text);
+      ref.read(authProvider.notifier).signIn(role);
+      if (!mounted) return;
 
-    switch (role) {
-      case UserRole.customer:
-        context.go(AppRoutes.home);
-      case UserRole.staff:
-        context.go(AppRoutes.staffDashboard);
-      case UserRole.manager:
-        context.go(AppRoutes.managerDashboard);
+      switch (role) {
+        case UserRole.customer:
+          context.go(AppRoutes.home);
+        case UserRole.staff:
+          context.go(AppRoutes.staffDashboard);
+        case UserRole.manager:
+          context.go(AppRoutes.managerDashboard);
+      }
+    } catch (error) {
+      if (mounted) {
+        ref
+            .read(authErrorMessageProvider.notifier)
+            .setError(mapAuthError(error));
+      }
+    } finally {
+      ref.read(authSubmittingProvider.notifier).setSubmitting(false);
     }
   }
 }

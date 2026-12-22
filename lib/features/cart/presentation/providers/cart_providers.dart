@@ -13,6 +13,9 @@ import '../../data/repositories/in_memory_cart_repository.dart';
 import '../../domain/entities/cart_item.dart';
 import '../../domain/entities/checkout_order.dart';
 import '../../domain/repositories/cart_repository.dart';
+import '../../../../core/network/api_client_provider.dart';
+import '../../data/repositories/api_order_repository.dart';
+import '../../domain/repositories/order_repository.dart';
 
 part 'cart_providers.freezed.dart';
 
@@ -26,6 +29,8 @@ abstract class CartState with _$CartState {
     @Default(PaymentMethod.counter) PaymentMethod selectedPaymentMethod,
     CheckoutOrder? lastPlacedOrder,
     @Default([]) List<CheckoutOrder> placedOrders,
+    @Default(false) bool isSubmitting,
+    String? submissionError,
   }) = _CartState;
 
   double get totalPrice =>
@@ -210,27 +215,51 @@ class CartNotifier extends Notifier<CartState> {
 
   /// Prototype in-memory order submission kept only for compatibility with
   /// legacy callers. [CheckoutScreen] submits via `OrderApiService`.
-  CheckoutOrder submitOrder({
+  Future<CheckoutOrder> submitOrder({
     required String customerName,
     required String phoneNumber,
     String pickupNote = '',
-  }) {
-    final repo = ref.read(cartRepositoryProvider);
-    final order = repo.submitOrder(
-      customerName: customerName,
-      phoneNumber: phoneNumber,
-      pickupNote: pickupNote,
-      paymentMethod: state.selectedPaymentMethod,
-    );
-    _hasMutated = true;
-    final remaining = repo.getItems();
-    state = state.copyWith(
-      items: remaining,
-      lastPlacedOrder: order,
-      placedOrders: repo.getPlacedOrders(),
-    );
-    _enqueuePersist(remaining);
-    return order;
+  }) async {
+    if (state.isSubmitting) {
+      throw const OrderSubmissionException('An order is already being submitted.');
+    }
+    if (state.items.isEmpty) {
+      throw const OrderSubmissionException('Your cart is empty.');
+    }
+
+    state = state.copyWith(isSubmitting: true, submissionError: null);
+    try {
+      final order = await ref.read(orderRepositoryProvider).submitOrder(
+        items: List.unmodifiable(state.items),
+        customerName: customerName,
+        phoneNumber: phoneNumber,
+        pickupNote: pickupNote,
+        paymentMethod: state.selectedPaymentMethod,
+      );
+
+      final cartRepo = ref.read(cartRepositoryProvider);
+      cartRepo.clear();
+      _hasMutated = true;
+      final remaining = cartRepo.getItems();
+      state = state.copyWith(
+        items: remaining,
+        lastPlacedOrder: order,
+        placedOrders: cartRepo.getPlacedOrders(),
+        isSubmitting: false,
+        submissionError: null,
+      );
+      _enqueuePersist(remaining);
+      return order;
+    } catch (error) {
+      final message = error is OrderSubmissionException
+          ? error.message
+          : 'An unexpected error occurred while submitting your order.';
+      state = state.copyWith(
+        isSubmitting: false,
+        submissionError: message,
+      );
+      rethrow;
+    }
   }
 }
 
@@ -246,4 +275,8 @@ final cartTotalProvider = Provider<double>(
 /// Derived total count of units currently in the cart.
 final cartItemCountProvider = Provider<int>(
   (ref) => ref.watch(cartProvider).totalItemCount,
+);
+
+final orderRepositoryProvider = Provider<OrderRepository>(
+  (ref) => ApiOrderRepository(ref.watch(apiClientProvider)),
 );

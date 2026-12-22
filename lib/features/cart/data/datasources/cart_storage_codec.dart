@@ -26,9 +26,9 @@ abstract final class CartStorageCodec {
                 'name': item.menuItem.name,
                 'description': item.menuItem.description,
                 'price': item.menuItem.price,
-                'imageUrl': item.menuItem.imageUrl.isEmpty
-                    ? null
-                    : item.menuItem.imageUrl,
+                'imageUrl': item.menuItem.imageUrl?.isNotEmpty == true
+                    ? item.menuItem.imageUrl
+                    : item.menuItem.remoteImageUrl,
                 'category': item.menuItem.category,
                 'isAvailable': item.menuItem.isAvailable,
                 'prepTimeMinutes': item.menuItem.prepTimeMinutes,

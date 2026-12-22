@@ -32,7 +32,9 @@ abstract final class MenuCacheCodec {
             'name': item.name,
             'description': item.description,
             'price': item.price,
-            'imageUrl': item.imageUrl.isEmpty ? null : item.imageUrl,
+            'imageUrl': item.imageUrl?.isNotEmpty == true
+                ? item.imageUrl
+                : item.remoteImageUrl,
             'category': item.category,
             'isAvailable': item.isAvailable,
             'prepTimeMinutes': item.prepTimeMinutes,
