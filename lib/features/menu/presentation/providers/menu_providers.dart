@@ -1,9 +1,11 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../data/datasources/menu_api_service.dart';
 import '../../data/datasources/menu_cache_codec.dart';
 import '../../data/datasources/menu_cache_data_source.dart';
+import '../../data/repositories/firestore_menu_repository.dart';
 import '../../domain/entities/menu_item.dart';
 import '../../domain/repositories/menu_repository.dart';
 
@@ -251,3 +253,14 @@ final menuDetailQuantityProvider =
     NotifierProvider<MenuDetailQuantityNotifier, Map<String, int>>(
       MenuDetailQuantityNotifier.new,
     );
+
+final firestoreMenuRepositoryProvider = Provider<FirestoreMenuRepository>(
+  (_) => FirestoreMenuRepository(),
+);
+
+final firestoreMenuItemsProvider = StreamProvider<List<MenuItem>>((ref) {
+  if (Firebase.apps.isEmpty) {
+    return const Stream<List<MenuItem>>.empty();
+  }
+  return ref.watch(firestoreMenuRepositoryProvider).watchAllItems();
+});

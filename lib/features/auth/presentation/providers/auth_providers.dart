@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../domain/auth_repository.dart';
 
 import '../../domain/app_user.dart';
 import '../../domain/auth_repository.dart';
+
 import '../utils/auth_error_mapper.dart';
 import '../utils/user_role_mapper.dart';
 import 'auth_form_providers.dart';
@@ -344,12 +344,4 @@ class AuthNotifier extends Notifier<AuthState> {
 
 final authProvider = NotifierProvider<AuthNotifier, AuthState>(
   AuthNotifier.new,
-);
-
-final authRepositoryProvider = Provider<AuthRepository>(
-  (_) => FirebaseAuthRepository(),
-);
-
-final firebaseAuthStateProvider = StreamProvider(
-  (ref) => ref.watch(authRepositoryProvider).authStateChanges(),
 );

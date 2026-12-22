@@ -5,8 +5,14 @@ from app.schemas.order import (
     CreateOrderRequest,
     OrderListResponse,
     OrderResponse,
+    OrderStatusUpdate,
 )
-from app.services.order_service import create_order, get_order, list_orders
+from app.services.order_service import (
+    create_order,
+    get_order,
+    list_orders,
+    update_order_status,
+)
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -31,3 +37,11 @@ def retrieve_orders() -> OrderListResponse:
 @router.get("/{order_id}", response_model=OrderResponse)
 def retrieve_order(order_id: str) -> OrderResponse:
     return get_order(order_id)
+
+
+@router.patch("/{order_id}/status", response_model=OrderResponse)
+def change_order_status(
+    order_id: str,
+    update: OrderStatusUpdate,
+) -> OrderResponse:
+    return update_order_status(order_id, update.status)

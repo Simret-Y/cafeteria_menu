@@ -43,5 +43,16 @@ class OrderResponse(BaseModel):
     updatedAt: datetime
 
 
+class OrderStatusUpdate(BaseModel):
+    status: Literal[
+        "pending",
+        "accepted",
+        "preparing",
+        "ready",
+        "completed",
+        "cancelled",
+    ]
+
+
 class OrderListResponse(BaseModel):
     items: list[OrderResponse]

@@ -10,6 +10,7 @@ from app.repositories.order_repository import (
     get_all_orders as get_stored_orders,
     get_order as get_stored_order,
     save_order,
+    update_order_status as update_stored_order_status,
 )
 from app.schemas.order import (
     CreateOrderRequest,
@@ -78,6 +79,13 @@ def list_orders() -> list[OrderResponse]:
 
 def get_order(order_id: str) -> OrderResponse:
     order = get_stored_order(order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order
+
+
+def update_order_status(order_id: str, status: str) -> OrderResponse:
+    order = update_stored_order_status(order_id, status)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order

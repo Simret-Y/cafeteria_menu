@@ -57,9 +57,7 @@ void main() {
       expect(items.first.id, 'burger_01');
       expect(items.first.prepTimeMinutes, 15);
       expect(items.first.imageUrl, isEmpty);
-      expect(items.first.remoteImageUrl, isNull);
-      expect(items.last.imageUrl, isNot('https://cdn.example.test/pizza.jpg'));
-      expect(items.last.remoteImageUrl, 'https://cdn.example.test/pizza.jpg');
+      expect(items.last.imageUrl, 'https://cdn.example.test/pizza.jpg');
     });
 
     test('returns an empty list for an empty menu response', () async {

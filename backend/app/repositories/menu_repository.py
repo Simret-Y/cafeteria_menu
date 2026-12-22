@@ -40,3 +40,14 @@ def get_all_menu_items() -> list[dict]:
 def get_menu_item(item_id: str) -> Optional[dict]:
     """Return a temporary menu item by id, if it exists."""
     return _menu_items.get(item_id)
+
+
+def update_menu_availability(item_id: str, is_available: bool) -> Optional[dict]:
+    """Update availability and return the menu item."""
+    item = _menu_items.get(item_id)
+    if item is None:
+        return None
+    updated = dict(item)
+    updated["isAvailable"] = is_available
+    _menu_items[item_id] = updated
+    return dict(updated)

@@ -1,8 +1,10 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../cart/domain/entities/cart_item.dart';
 import '../../../cart/domain/entities/checkout_order.dart';
 import '../../../menu/domain/entities/menu_item.dart';
+import '../../data/repositories/firestore_order_repository.dart';
 import '../../data/repositories/in_memory_order_repository.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_status.dart';
@@ -17,6 +19,10 @@ import '../../domain/repositories/order_repository.dart';
 /// immediately without a network round-trip.
 final orderRepositoryProvider = Provider<OrderRepository>(
   (_) => InMemoryOrderRepository(),
+);
+
+final firestoreOrderRepositoryProvider = Provider<FirestoreOrderRepository>(
+  (_) => FirestoreOrderRepository(),
 );
 
 // ── State notifier ─────────────────────────────────────────────────────────
@@ -91,4 +97,11 @@ final activeOrdersProvider = Provider<List<Order>>((ref) {
       .watch(orderProvider)
       .where((o) => o.status.isActive)
       .toList();
+});
+
+final firestoreOrdersProvider = StreamProvider<List<Order>>((ref) {
+  if (Firebase.apps.isEmpty) {
+    return const Stream<List<Order>>.empty();
+  }
+  return ref.watch(firestoreOrderRepositoryProvider).watchAllOrders();
 });
