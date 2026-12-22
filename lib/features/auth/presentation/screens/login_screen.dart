@@ -6,6 +6,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/validators/form_validators.dart';
 import '../providers/auth_form_providers.dart';
 import '../providers/auth_providers.dart';
+import '../providers/auth_ui_state_providers.dart';
+import '../widgets/auth_error_banner.dart';
 
 /// Customer, staff, and manager login screen with form validation and
 /// prototype role-selection shortcuts.
@@ -32,6 +34,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final selectedRole = ref.watch(selectedLoginRoleProvider);
     final obscurePassword = ref.watch(loginObscurePasswordProvider);
+    final isSubmitting = ref.watch(authSubmittingProvider);
+    final errorMessage = ref.watch(authErrorMessageProvider);
     final theme = Theme.of(context);
     final compactTonalStyle = FilledButton.styleFrom(
       minimumSize: const Size(0, 38),
@@ -124,10 +128,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       },
                     ),
                     const SizedBox(height: 12),
+                    AuthErrorBanner(message: errorMessage),
+                    if (errorMessage != null && errorMessage.trim().isNotEmpty)
+                      const SizedBox(height: 10),
                     FilledButton(
                       key: const ValueKey('login_submit_button'),
-                      onPressed: () => _submitForm(selectedRole),
-                      child: const Text('Sign In'),
+                      onPressed: isSubmitting
+                          ? null
+                          : () => _submitForm(selectedRole),
+                      child: isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Sign In'),
                     ),
                     const SizedBox(height: 4),
                     TextButton(

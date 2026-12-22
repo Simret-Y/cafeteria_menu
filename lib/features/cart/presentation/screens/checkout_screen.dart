@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/validators/form_validators.dart';
 import '../../../auth/presentation/providers/auth_form_providers.dart';
 import '../../../menu/presentation/widgets/meal_visual.dart';
+import '../../../orders/presentation/providers/order_api_providers.dart';
+import '../../data/mappers/checkout_order_request_mapper.dart';
 import '../../domain/entities/checkout_order.dart';
 import '../providers/cart_providers.dart';
 
 /// Checkout screen with customer pickup validation, payment selection, and
-/// prototype order submission.
+/// FastAPI order submission via [OrderApiService].
 class CheckoutScreen extends ConsumerStatefulWidget {
   const CheckoutScreen({super.key});
 
@@ -42,6 +45,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final cart = ref.watch(cartProvider);
+    final isSubmitting = ref.watch(isSubmittingOrderProvider);
+    final checkoutError = ref.watch(checkoutErrorProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -79,6 +84,39 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (checkoutError != null && checkoutError.isNotEmpty) ...[
+                      Container(
+                        key: const ValueKey('checkout_error_banner'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              size: 20,
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                checkoutError,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onErrorContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     Text(
                       'Pickup Details',
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -89,6 +127,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     TextFormField(
                       key: const ValueKey('checkout_name_field'),
                       controller: _nameController,
+                      enabled: !isSubmitting,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
                         labelText: 'Customer Name',
@@ -100,6 +139,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     TextFormField(
                       key: const ValueKey('checkout_phone_field'),
                       controller: _phoneController,
+                      enabled: !isSubmitting,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
@@ -113,6 +153,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     TextFormField(
                       key: const ValueKey('checkout_note_field'),
                       controller: _noteController,
+                      enabled: !isSubmitting,
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'Pickup Note (Optional)',
@@ -131,7 +172,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     RadioGroup<PaymentMethod>(
                       groupValue: cart.selectedPaymentMethod,
                       onChanged: (value) {
-                        if (value != null) {
+                        if (value != null && !isSubmitting) {
                           ref
                               .read(cartProvider.notifier)
                               .selectPaymentMethod(value);
@@ -216,8 +257,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     const SizedBox(height: 20),
                     FilledButton(
                       key: const ValueKey('place_order_button'),
-                      onPressed: _placeOrder,
-                      child: const Text('Place Order'),
+                      onPressed: isSubmitting ? null : _placeOrder,
+                      child: isSubmitting
+                          ? const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                                SizedBox(width: 10),
+                                Text('Placing Order...'),
+                              ],
+                            )
+                          : const Text('Place Order'),
                     ),
                   ],
                 ),
@@ -227,51 +283,90 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Future<void> _placeOrder() async {
+    if (ref.read(isSubmittingOrderProvider)) return;
+
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    final order = ref
-        .read(cartProvider.notifier)
-        .submitOrder(
-          customerName: _nameController.text,
-          phoneNumber: _phoneController.text,
-          pickupNote: _noteController.text,
-        );
+    final cart = ref.read(cartProvider);
+    ref.read(checkoutErrorProvider.notifier).clear();
+    ref.read(isSubmittingOrderProvider.notifier).setSubmitting(true);
 
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Order Placed'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Order ID: ${order.orderId}'),
-            const SizedBox(height: 6),
-            Text('Total: ${MealVisual.formatPrice(order.totalPrice)}'),
-            const SizedBox(height: 6),
-            Text('Estimated Wait: ~${order.estimatedWaitMinutes} minutes'),
+    try {
+      final requestDto = CheckoutOrderRequestMapper.toRequestDto(
+        items: cart.items,
+        customerName: _nameController.text,
+        phoneNumber: _phoneController.text,
+        pickupNote: _noteController.text,
+        paymentMethod: cart.selectedPaymentMethod,
+      );
+
+      final order = await ref
+          .read(orderApiServiceProvider)
+          .createOrder(requestDto);
+
+      // Clear cart ONLY after the backend confirms order creation.
+      await ref.read(cartProvider.notifier).clearCartAndWait();
+
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Order Placed'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Order ID: ${order.id}'),
+              const SizedBox(height: 6),
+              Text('Pickup Token: ${order.pickupToken}'),
+              const SizedBox(height: 6),
+              Text('Status: ${order.status}'),
+              const SizedBox(height: 6),
+              Text('Total: ${MealVisual.formatPrice(order.totalAmount)}'),
+              const SizedBox(height: 6),
+              Text('Estimated Wait: ~${order.estimatedWaitMinutes} minutes'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                context.go(AppRoutes.home);
+              },
+              child: const Text('Back to Home'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                context.go(AppRoutes.orderTracking);
+              },
+              child: const Text('Track Order'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              context.go(AppRoutes.home);
-            },
-            child: const Text('Back to Home'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              context.go(AppRoutes.orderTracking);
-            },
-            child: const Text('Track Order'),
-          ),
-        ],
-      ),
-    );
+      );
+    } on ApiException catch (e) {
+      _handleCheckoutFailure(e.message);
+    } on StateError catch (e) {
+      _handleCheckoutFailure(e.message);
+    } catch (_) {
+      _handleCheckoutFailure(
+        'Could not place your order right now. Your cart has been saved.',
+      );
+    } finally {
+      if (mounted) {
+        ref.read(isSubmittingOrderProvider.notifier).setSubmitting(false);
+      }
+    }
+  }
+
+  void _handleCheckoutFailure(String message) {
+    if (!mounted) return;
+    ref.read(checkoutErrorProvider.notifier).setError(message);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 }

@@ -1,10 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:cafeteria_app/main.dart';
+import 'helpers/test_app.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('App launches and shows login screen', (WidgetTester tester) async {
-    await tester.pumpWidget(const CafeteriaApp());
+    await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
     expect(find.text('Login'), findsWidgets);
@@ -14,7 +19,7 @@ void main() {
   });
 
   testWidgets('Login navigates to register', (WidgetTester tester) async {
-    await tester.pumpWidget(const CafeteriaApp());
+    await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text("Don't have an account? Register"));
@@ -27,7 +32,7 @@ void main() {
   testWidgets('Customer login navigates to home with customer nav', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const CafeteriaApp());
+    await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continue as Customer'));
@@ -42,7 +47,7 @@ void main() {
   testWidgets('Staff login navigates to staff dashboard', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const CafeteriaApp());
+    await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continue as Staff'));
@@ -57,7 +62,7 @@ void main() {
   testWidgets('Manager login navigates to manager dashboard', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const CafeteriaApp());
+    await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continue as Manager'));
@@ -70,7 +75,7 @@ void main() {
   testWidgets('Customer bottom nav navigates between tabs', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const CafeteriaApp());
+    await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continue as Customer'));
@@ -88,7 +93,7 @@ void main() {
   testWidgets('Staff bottom nav navigates to QR scanner', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const CafeteriaApp());
+    await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Continue as Staff'));
@@ -100,7 +105,7 @@ void main() {
   });
 
   testWidgets('All routes load without errors', (WidgetTester tester) async {
-    await tester.pumpWidget(const CafeteriaApp());
+    await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
     // Login as customer, then visit each customer route via bottom nav / taps.

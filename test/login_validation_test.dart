@@ -1,9 +1,14 @@
 import 'package:cafeteria_app/core/validators/form_validators.dart';
-import 'package:cafeteria_app/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/test_app.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
   group('FormValidators', () {
     test('rejects empty and too-short full names', () {
       expect(FormValidators.fullName(''), isNotNull);
@@ -42,7 +47,7 @@ void main() {
     testWidgets('LoginScreen shows validation errors on empty submission', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(const CafeteriaApp());
+      await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
       final submitButton = find.byKey(const ValueKey('login_submit_button'));
@@ -57,7 +62,7 @@ void main() {
     testWidgets('LoginScreen rejects invalid email and short password', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(const CafeteriaApp());
+      await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -84,7 +89,7 @@ void main() {
     testWidgets('LoginScreen signs in customer with valid credentials', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(const CafeteriaApp());
+      await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -108,7 +113,7 @@ void main() {
     testWidgets('RegisterScreen validates mismatched passwords and submits', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(const CafeteriaApp());
+      await tester.pumpWidget(buildTestApp());
       await tester.pumpAndSettle();
 
       final registerLink = find.text("Don't have an account? Register");
