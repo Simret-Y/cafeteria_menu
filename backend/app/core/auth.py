@@ -1,48 +1,104 @@
-from fastapi import Header, HTTPException, status
+from dataclasses import dataclass
+from typing import Literal, TypeGuard
 
-try:
-    import firebase_admin
-    from firebase_admin import auth as firebase_auth
-except ImportError:
-    firebase_admin = None
-    firebase_auth = None
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from firebase_admin import auth
+from firebase_admin.exceptions import FirebaseError
+from google.api_core.exceptions import GoogleAPICallError
+
+from app.core.firebase import (
+    FirebaseUnavailableError,
+    get_firebase_app,
+    get_firestore_client,
+)
+
+UserRole = Literal["customer", "staff", "manager"]
+_VALID_ROLES = frozenset({"customer", "staff", "manager"})
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def _firebase_app():
-    if firebase_admin is None:
-        raise RuntimeError("firebase_admin is not installed")
+@dataclass(frozen=True)
+class CurrentUser:
+    uid: str
+    role: UserRole
+
+
+def _is_user_role(value: object) -> TypeGuard[UserRole]:
+    return isinstance(value, str) and value in _VALID_ROLES
+
+
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="A valid Firebase Bearer token is required.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> CurrentUser:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise _unauthorized()
+
     try:
-        return firebase_admin.get_app()
-    except ValueError:
-        return firebase_admin.initialize_app()
-
-
-def get_current_user_id(
-    authorization: str | None = Header(default=None),
-) -> str:
-    """Verify a Firebase ID token and return its Firebase user UID."""
-    if not authorization:
+        decoded_token = auth.verify_id_token(
+            credentials.credentials,
+            app=get_firebase_app(),
+            check_revoked=True,
+        )
+    except (
+        auth.InvalidIdTokenError,
+        auth.ExpiredIdTokenError,
+        auth.RevokedIdTokenError,
+        auth.UserDisabledError,
+        ValueError,
+    ) as error:
+        raise _unauthorized() from error
+    except (FirebaseUnavailableError, FirebaseError, GoogleAPICallError) as error:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authorization token required",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Firebase authentication is temporarily unavailable.",
+        ) from error
+
+    uid = decoded_token.get("uid")
+    if not isinstance(uid, str) or not uid:
+        raise _unauthorized()
+
+    try:
+        profile = (
+            get_firestore_client()
+            .collection("users")
+            .document(uid)
+            .get()
+        )
+    except (FirebaseUnavailableError, FirebaseError, GoogleAPICallError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The user profile service is temporarily unavailable.",
+        ) from error
+
+    profile_data = profile.to_dict() if profile.exists else None
+    role = profile_data.get("role") if profile_data is not None else None
+    if not _is_user_role(role):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The account does not have a valid assigned role.",
         )
 
-    scheme, _, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Bearer token required",
-        )
+    return CurrentUser(uid=uid, role=role)
 
-    try:
-        _firebase_app()
-        decoded = firebase_auth.verify_id_token(token)
-        uid = decoded.get("uid")
-        if not uid:
-            raise ValueError("Token did not contain a uid")
-        return uid
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired Firebase ID token",
-        ) from exc
+
+def require_roles(*allowed_roles: UserRole):
+    def dependency(
+        user: CurrentUser = Depends(get_current_user),
+    ) -> CurrentUser:
+        if user.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You are not authorized to perform this action.",
+            )
+        return user
+
+    return dependency

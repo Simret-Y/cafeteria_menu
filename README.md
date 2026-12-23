@@ -163,8 +163,8 @@ cafeteria_menu/
 
 Before running the application, make sure you have installed:
 
-- [Flutter SDK](https://docs.flutter.dev/get-started/install)
-- [Dart SDK](https://dart.dev/get-dart)
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (course toolchain: **Flutter 3.47.7** / **Dart 3.13.5**; `pubspec.yaml` specifies `sdk: ^3.13.0`)
+- [Python 3.11+](https://www.python.org/downloads/) (for the FastAPI REST backend in `backend/`)
 - [Git](https://git-scm.com/)
 - [Android Studio](https://developer.android.com/studio) or [Visual Studio Code](https://code.visualstudio.com/)
 
@@ -179,7 +179,7 @@ flutter doctor
 **1. Clone the repository**
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone https://github.com/Simret-Y/cafeteria_menu.git
 ```
 
 **2. Navigate into the project directory**
@@ -196,15 +196,16 @@ flutter pub get
 
 ## ▶️ Running the Application
 
-### Firebase Setup (Customer Authentication & User Profiles)
+### Firebase Setup (Authentication, User Profiles & Live Order Sync)
 
 The app is configured for Firebase project `cafeteria-app-9866a` (`lib/firebase_options.dart` and `android/app/google-services.json`, supporting **Web**, **Android**, and **iOS**).
 
-Before running live authentication:
+Before running live authentication and Firestore sync:
 1. Open the [Firebase Console](https://console.firebase.google.com/) and select project **`cafeteria-app-9866a`**.
 2. Go to **Build → Authentication → Sign-in method** and enable **Email/Password**.
-3. Go to **Build → Cloud Firestore** and confirm the database exists (customer profiles are stored at `users/{uid}` with `role: "customer"` by default on registration).
-4. Ensure `android/app/google-services.json` matches Android `applicationId` / `MainActivity` package `com.cafeteria.cafeteria_app`.
+3. Go to **Build → Cloud Firestore** and confirm the database exists (`users/{uid}`, `menuItems/{itemId}`, and `orders/{orderId}`).
+4. Deploy the security rules in `firestore.rules` (enforces `role: "customer"` on self-signup, user-scoped order reads, and staff/manager-only updates).
+5. Ensure `android/app/google-services.json` matches Android `applicationId` / `MainActivity` package `com.cafeteria.cafeteria_app`.
 
 ### Backend API URLs (Customer Menu & Checkout)
 
@@ -217,18 +218,31 @@ You can override the URL at run time using `--dart-define=API_BASE_URL=<url>`. A
 
 ### Startup Instructions
 
-**1. Start the FastAPI backend** (from `backend/`):
+**1. Configure and start the FastAPI backend** (from `backend/`):
 
 ```powershell
+cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+Copy-Item .env.example .env
+# Edit .env with FIREBASE_PROJECT_ID and either GOOGLE_APPLICATION_CREDENTIALS
+# (path to a service account JSON outside git) or FIRESTORE_EMULATOR_HOST.
 python -m uvicorn app.main:app --reload
 ```
 
+On macOS/Linux, activate the virtual environment with `source .venv/bin/activate` and copy `.env.example` with `cp .env.example .env`.
+
 Swagger docs are available at `http://127.0.0.1:8000/docs`.
 
-**2. Run the Flutter app**:
+**2. Run backend unit tests** (no live Firebase credentials required; uses fakes):
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest tests -v
+```
+
+**3. Run the Flutter app**:
 
 List available devices:
 
@@ -253,21 +267,35 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
 1. **Auth & Roles:** Register a new customer account, verify a `users/{uid}` document is created in Firestore with `role: "customer"`, sign out, sign back in, and restart the app to confirm session restoration.
 2. **Menu & Offline Fallback:** Verify meals load from `GET /api/v1/menu`; stop the backend and refresh to verify cached items appear with the offline banner (parse/4xx errors remain visible).
 3. **Cart Persistence:** Add items, restart the app, and confirm cart contents persist locally via `shared_preferences`. Storage save/load failures display a dismissible warning banner on the Cart screen.
-4. **Checkout:** Submit an order (sends `POST /api/v1/orders` with `Authorization: Bearer <Firebase ID token>`) and confirm the cart clears only on HTTP `201`. On failure (`400`, `401`, `409`, `500`, or network error), confirm the error banner appears and cart items are preserved.
+4. **Checkout & Live Tracking:** Submit an order (sends `POST /api/v1/orders` with `Authorization: Bearer <Firebase ID token>`) and confirm the cart clears only on HTTP `201`. On failure (`400`, `401`, `409`, `500`, or network error), confirm the error banner appears and cart items are preserved. After checkout, `OrderTrackingScreen` listens to live Firestore status updates when Firebase is initialized.
 
 ## 🧪 Testing
 
-Run static code analysis:
+Run static code analysis (strict, matching course grading):
 
 ```bash
-flutter analyze
+flutter analyze --fatal-infos
 ```
 
-Run the automated tests:
+Run the automated Flutter tests with line coverage:
 
 ```bash
-flutter test
+flutter test --coverage
 ```
+
+Run the FastAPI backend tests (from `backend/`):
+
+```bash
+pytest tests -v
+```
+
+## 📋 Milestone & Governance Docs
+
+- [MILESTONE.md](MILESTONE.md) — Milestone 2 status, PR authorship/reviews, self-score, and test/coverage output
+- [AI_USAGE.md](AI_USAGE.md) — Per-member AI tool usage and verification notes
+- [RELEASE.md](RELEASE.md) — First-pass release checklist
+- [PRIVACY.md](PRIVACY.md) — First-pass privacy policy and data-safety table
+- [ACCESSIBILITY.md](ACCESSIBILITY.md) — First-pass accessibility audit
 
 ## 👥 Development Team
 

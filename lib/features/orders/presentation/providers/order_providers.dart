@@ -105,3 +105,10 @@ final firestoreOrdersProvider = StreamProvider<List<Order>>((ref) {
   }
   return ref.watch(firestoreOrderRepositoryProvider).watchAllOrders();
 });
+
+final firestoreOrderByIdProvider = StreamProvider.family<Order?, String>((ref, id) {
+  if (Firebase.apps.isEmpty) {
+    return const Stream<Order?>.empty();
+  }
+  return ref.watch(firestoreOrderRepositoryProvider).watchOrder(id);
+});

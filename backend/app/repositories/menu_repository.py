@@ -1,53 +1,58 @@
-"""Temporary menu data access.
+from firebase_admin import firestore
+from google.api_core.exceptions import GoogleAPICallError, NotFound
 
-This in-memory repository will be replaced by the Firestore repository
-coordinated by the database lead.
-"""
-
-from typing import Optional
-
-
-# TEMPORARY: In-memory menu dataset for API development.
-_menu_items: dict[str, dict] = {
-    "burger_01": {
-        "id": "burger_01",
-        "name": "Chicken Burger",
-        "description": "Fresh chicken burger",
-        "price": 250.0,
-        "imageUrl": None,
-        "category": "Fast Food",
-        "isAvailable": True,
-        "preparationTime": 15,
-    },
-    "pizza_01": {
-        "id": "pizza_01",
-        "name": "Vegetable Pizza",
-        "description": "Pizza topped with fresh vegetables",
-        "price": 320.0,
-        "imageUrl": None,
-        "category": "Pizza",
-        "isAvailable": True,
-        "preparationTime": 20,
-    },
-}
+from app.repositories.contracts import (
+    MenuRepository,
+    RepositoryUnavailableError,
+)
+from app.schemas.menu import MenuItemResponse
 
 
-def get_all_menu_items() -> list[dict]:
-    """Return all temporary menu items."""
-    return list(_menu_items.values())
+class FirestoreMenuRepository(MenuRepository):
+    def __init__(self, client) -> None:
+        self._items = client.collection("menuItems")
 
+    def list_items(self) -> list[MenuItemResponse]:
+        try:
+            return [self._item_from_document(doc) for doc in self._items.stream()]
+        except GoogleAPICallError as error:
+            raise RepositoryUnavailableError(
+                "Could not retrieve menu items from Firestore."
+            ) from error
 
-def get_menu_item(item_id: str) -> Optional[dict]:
-    """Return a temporary menu item by id, if it exists."""
-    return _menu_items.get(item_id)
+    def get_item(self, item_id: str) -> MenuItemResponse | None:
+        try:
+            document = self._items.document(item_id).get()
+            return self._item_from_document(document) if document.exists else None
+        except GoogleAPICallError as error:
+            raise RepositoryUnavailableError(
+                "Could not retrieve the menu item from Firestore."
+            ) from error
 
+    def update_availability(
+        self,
+        item_id: str,
+        is_available: bool,
+    ) -> MenuItemResponse | None:
+        reference = self._items.document(item_id)
+        try:
+            if not reference.get().exists:
+                return None
+            reference.update({"isAvailable": is_available})
+            updated_document = reference.get()
+            return (
+                self._item_from_document(updated_document)
+                if updated_document.exists
+                else None
+            )
+        except NotFound:
+            return None
+        except GoogleAPICallError as error:
+            raise RepositoryUnavailableError(
+                "Could not update menu availability in Firestore."
+            ) from error
 
-def update_menu_availability(item_id: str, is_available: bool) -> Optional[dict]:
-    """Update availability and return the menu item."""
-    item = _menu_items.get(item_id)
-    if item is None:
-        return None
-    updated = dict(item)
-    updated["isAvailable"] = is_available
-    _menu_items[item_id] = updated
-    return dict(updated)
+    @staticmethod
+    def _item_from_document(document) -> MenuItemResponse:
+        data = document.to_dict() or {}
+        return MenuItemResponse.model_validate({**data, "id": document.id})

@@ -1,6 +1,9 @@
 import 'package:cafeteria_app/features/auth/domain/app_user.dart';
 import 'package:cafeteria_app/features/cart/domain/entities/cart_item.dart';
+import 'package:cafeteria_app/features/cart/domain/entities/checkout_order.dart';
+import 'package:cafeteria_app/features/cart/domain/entities/order_line_item.dart';
 import 'package:cafeteria_app/features/menu/domain/entities/menu_item.dart';
+import 'package:cafeteria_app/features/orders/data/repositories/firestore_order_repository.dart';
 import 'package:cafeteria_app/features/orders/domain/entities/order_status.dart';
 import 'package:cafeteria_app/features/orders/domain/wait_time_calculator.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,6 +90,44 @@ void main() {
         ),
         60,
       );
+    });
+
+    test('maps API checkout response into Firestore order fields', () {
+      final createdAt = DateTime.utc(2026, 12, 23, 10);
+      final checkout = CheckoutOrder(
+        orderId: 'order-123',
+        userId: 'uid-123',
+        customerName: 'Customer Example',
+        phoneNumber: '0911000000',
+        pickupNote: 'No onions',
+        paymentMethod: PaymentMethod.counter,
+        items: const [
+          OrderLineItem(
+            menuItemId: 'menu-1',
+            name: 'Burger',
+            unitPrice: 250,
+            quantity: 2,
+            subtotal: 500,
+          ),
+        ],
+        totalPrice: 500,
+        status: 'pending',
+        estimatedWaitMinutes: 15,
+        pickupToken: 'pickup-abc',
+        createdAt: createdAt,
+        updatedAt: createdAt,
+      );
+
+      final data = FirestoreOrderRepository.checkoutOrderData(checkout);
+      final line = (data['items'] as List).single as Map<String, dynamic>;
+
+      expect(data['userId'], 'uid-123');
+      expect(data['status'], 'pending');
+      expect(data['totalAmount'], 500);
+      expect(data['pickupToken'], 'pickup-abc');
+      expect(line['menuItemId'], 'menu-1');
+      expect(line['quantity'], 2);
+      expect(line['subtotal'], 500);
     });
   });
 }

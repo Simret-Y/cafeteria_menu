@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,7 +11,7 @@ import '../../../menu/presentation/widgets/meal_visual.dart';
 import '../../../orders/data/dtos/order_response_dto.dart';
 import '../../../orders/presentation/providers/order_api_providers.dart';
 import '../../../orders/presentation/providers/order_providers.dart'
-    show orderProvider;
+    show firestoreOrderRepositoryProvider, orderProvider;
 import '../../data/mappers/checkout_order_request_mapper.dart';
 import '../../domain/entities/checkout_order.dart';
 import '../../domain/entities/order_line_item.dart';
@@ -307,6 +308,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
       final orderNotifier = ref.read(orderProvider.notifier);
       final cartNotifier = ref.read(cartProvider.notifier);
+      final firestoreOrderRepo = Firebase.apps.isEmpty
+          ? null
+          : ref.read(firestoreOrderRepositoryProvider);
 
       final order = await ref
           .read(orderApiServiceProvider)
@@ -316,6 +320,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       final checkoutOrder = _toCheckoutOrder(order);
       orderNotifier.trackFromCheckout(checkoutOrder);
       await cartNotifier.recordPlacedOrderAndClearCart(checkoutOrder);
+      if (firestoreOrderRepo != null) {
+        try {
+          await firestoreOrderRepo.saveCheckoutOrder(checkoutOrder);
+        } catch (_) {
+          if (mounted) {
+            ref.read(checkoutErrorProvider.notifier).setError(
+                  'Order was placed, but live tracking could not sync. '
+                  'Check your connection or contact staff.',
+                );
+          }
+        }
+      }
 
       if (!mounted) return;
       await showDialog<void>(

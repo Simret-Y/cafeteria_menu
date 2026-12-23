@@ -5,49 +5,49 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 
-from app.repositories.menu_repository import get_menu_item
-from app.repositories.order_repository import (
-    get_all_orders as get_stored_orders,
-    get_order as get_stored_order,
-    save_order,
-    update_order_status as update_stored_order_status,
-)
+from app.core.auth import CurrentUser
+from app.repositories.contracts import MenuRepository, OrderRepository
 from app.schemas.order import (
     CreateOrderRequest,
     OrderItemResponse,
     OrderResponse,
+    OrderStatus,
 )
 
 
 def create_order(
     order_request: CreateOrderRequest,
     user_id: str,
+    menu_repository: MenuRepository,
+    order_repository: OrderRepository,
 ) -> OrderResponse:
     order_items: list[OrderItemResponse] = []
+    menu_items: dict[str, dict] = {}
     total = Decimal("0")
     estimated_wait_minutes = 0
 
     for requested_item in order_request.items:
-        menu_item = get_menu_item(requested_item.menuItemId)
+        menu_item = menu_repository.get_item(requested_item.menuItemId)
         if menu_item is None:
             raise HTTPException(status_code=404, detail="Menu item not found")
-        if not menu_item["isAvailable"]:
+        if not menu_item.isAvailable:
             raise HTTPException(
                 status_code=409,
                 detail=f"Menu item '{requested_item.menuItemId}' is not available",
             )
 
-        unit_price = Decimal(str(menu_item["price"]))
+        menu_items[menu_item.id] = menu_item.model_dump()
+        unit_price = Decimal(str(menu_item.price))
         subtotal = unit_price * requested_item.quantity
         total += subtotal
         estimated_wait_minutes = max(
             estimated_wait_minutes,
-            menu_item["preparationTime"],
+            menu_item.preparationTime,
         )
         order_items.append(
             OrderItemResponse(
-                menuItemId=menu_item["id"],
-                name=menu_item["name"],
+                menuItemId=menu_item.id,
+                name=menu_item.name,
                 quantity=requested_item.quantity,
                 unitPrice=float(unit_price),
                 subtotal=float(subtotal),
@@ -70,22 +70,35 @@ def create_order(
         createdAt=now,
         updatedAt=now,
     )
-    return save_order(order)
+    return order_repository.create_order(order, menu_items)
 
 
-def list_orders() -> list[OrderResponse]:
-    return get_stored_orders()
+def list_orders(
+    user: CurrentUser,
+    order_repository: OrderRepository,
+) -> list[OrderResponse]:
+    return order_repository.list_orders(user)
 
 
-def get_order(order_id: str) -> OrderResponse:
-    order = get_stored_order(order_id)
+def get_order(
+    order_id: str,
+    user: CurrentUser,
+    order_repository: OrderRepository,
+) -> OrderResponse:
+    order = order_repository.get_order(order_id)
     if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if user.role == "customer" and order.userId != user.uid:
         raise HTTPException(status_code=404, detail="Order not found")
     return order
 
 
-def update_order_status(order_id: str, status: str) -> OrderResponse:
-    order = update_stored_order_status(order_id, status)
+def update_order_status(
+    order_id: str,
+    status: OrderStatus,
+    order_repository: OrderRepository,
+) -> OrderResponse:
+    order = order_repository.update_status(order_id, status)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
     return order

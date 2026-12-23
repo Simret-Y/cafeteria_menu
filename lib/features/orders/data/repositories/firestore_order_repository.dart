@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 
 import '../../../cart/domain/entities/cart_item.dart';
+import '../../../cart/domain/entities/checkout_order.dart';
 import '../../../menu/domain/entities/menu_item.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_status.dart';
@@ -29,7 +30,17 @@ class FirestoreOrderRepository {
             final rawMenuItem = item['menuItem'];
             final menuData = rawMenuItem is Map
                 ? Map<String, dynamic>.from(rawMenuItem)
-                : const <String, dynamic>{};
+                : <String, dynamic>{
+                    'id': item['menuItemId'] as String? ?? '',
+                    'name': item['name'] as String? ?? 'Menu item',
+                    'description': item['description'] as String? ?? '',
+                    'price': (item['unitPrice'] as num?)?.toDouble() ?? 0,
+                    'imageUrl': item['imageUrl'] as String?,
+                    'category': item['category'] as String? ?? 'Uncategorized',
+                    'isAvailable': true,
+                    'preparationTime':
+                        (item['preparationTime'] as num?)?.toInt() ?? 10,
+                  };
             final menuItem = MenuItem.fromJson(
               menuData,
               documentId:
@@ -107,6 +118,43 @@ class FirestoreOrderRepository {
       'status': status.name,
       'updatedAt': Timestamp.now(),
     });
+    final saved = await reference.get();
+    return _orderFromDocument(saved);
+  }
+
+  static Map<String, dynamic> checkoutOrderData(CheckoutOrder checkoutOrder) {
+    return {
+      'userId': checkoutOrder.userId,
+      'customerName': checkoutOrder.customerName,
+      'phoneNumber': checkoutOrder.phoneNumber,
+      'pickupNote': checkoutOrder.pickupNote,
+      'paymentMethod': checkoutOrder.paymentMethod?.name ?? 'counter',
+      'items': checkoutOrder.items
+          .map((item) => {
+                'menuItemId': item.menuItemId,
+                'name': item.name,
+                'unitPrice': item.unitPrice,
+                'quantity': item.quantity,
+                'subtotal': item.subtotal,
+              })
+          .toList(),
+      'totalAmount': checkoutOrder.totalPrice,
+      'status': OrderStatus.fromApi(checkoutOrder.status).name,
+      'estimatedWaitMinutes': checkoutOrder.estimatedWaitMinutes,
+      'pickupToken': checkoutOrder.pickupToken,
+      'createdAt': Timestamp.fromDate(checkoutOrder.createdAt.toUtc()),
+      'updatedAt': Timestamp.fromDate(checkoutOrder.updatedAt.toUtc()),
+    };
+  }
+
+  Future<Order> saveCheckoutOrder(CheckoutOrder checkoutOrder) async {
+    final reference = _orders.doc(checkoutOrder.orderId);
+    await _firestore.runTransaction((transaction) async {
+      final existing = await transaction.get(reference);
+      if (existing.exists) return;
+      transaction.set(reference, checkoutOrderData(checkoutOrder));
+    });
+
     final saved = await reference.get();
     return _orderFromDocument(saved);
   }

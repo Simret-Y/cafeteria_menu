@@ -5,6 +5,8 @@ import '../../../../core/widgets/app_bottom_nav.dart';
 import '../../../../core/widgets/placeholder_screen.dart';
 import '../../../cart/presentation/providers/cart_providers.dart';
 import '../../../menu/presentation/widgets/meal_visual.dart';
+import '../providers/order_providers.dart';
+import '../../domain/entities/order_status.dart';
 
 /// Placeholder order tracking screen.
 ///
@@ -29,6 +31,8 @@ class OrderTrackingScreen extends ConsumerWidget {
       );
     }
 
+    final liveOrder = ref.watch(firestoreOrderByIdProvider(order.orderId));
+    final currentStatus = liveOrder.value?.status.label ?? order.status;
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Order Tracking')),
@@ -49,7 +53,7 @@ class OrderTrackingScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Chip(
                     avatar: const Icon(Icons.receipt_long_outlined, size: 18),
-                    label: Text(order.status.toUpperCase()),
+                    label: Text(currentStatus.toUpperCase()),
                   ),
                   const SizedBox(height: 8),
                   Text('Pickup token: ${order.pickupToken}'),

@@ -121,3 +121,55 @@ This file documents how each member used AI tools during Milestone 1.
 - Fixed the Checkout → Track Order handoff (`cart_providers.dart`, `checkout_screen.dart`, `checkout_integration_test.dart`) with pre-`await` notifier capture so the confirmed HTTP `201` API order displays immediately on `OrderTrackingScreen`.
 - Ran `flutter pub get`, `flutter analyze --fatal-infos` (`No issues found!`), and `flutter test --reporter expanded` on Flutter `3.47.7` / Dart `3.13.5` (**165/165 tests passed** on `integration/milestone-2`, all using mocks/fakes).
 - **Not yet verified live:** Live Firebase Console Auth/Firestore checks, live FastAPI end-to-end checks (no Python/venv configured locally and `GOOGLE_APPLICATION_CREDENTIALS` unset), real app-restart cart persistence, and `flutter build apk --debug` (Android `cmdline-tools` missing and licenses unaccepted per `flutter doctor`).
+
+---
+
+## Member 3 — Tinsae Aysheshim (Firebase Auth, Firestore Data Layer & Milestone 2 Integration)
+
+**AI tools used:** Antigravity (Google DeepMind)
+
+**AI-use level:** Moderate — AI assisted with Firestore repository mapping, FastAPI backend Firestore/auth alignment, security rules review, test scaffolding, Milestone 2 checklist drafting, and final verification/documentation. Architecture decisions, security rules, and final review were directed by Tinsae.
+
+**AI-assisted work:**
+- **Firebase & Firestore data layer:** `FirestoreUserRepository`, `FirestoreMenuRepository`, `FirestoreOrderRepository` (including `checkoutOrderData` / `saveCheckoutOrder` and live order stream `firestoreOrderByIdProvider`), `WaitTimeCalculator`, and updated `firestore.rules`.
+- **FastAPI backend hardening:** Repository contracts (`backend/app/repositories/contracts.py`), Firebase Admin initialization (`backend/app/core/firebase.py`), dependency injection (`backend/app/core/dependencies.py`), bearer-token auth + Firestore role enforcement (`backend/app/core/auth.py`), Firestore-backed menu/order repositories, updated schemas/routes/service, UTF-8 `backend/requirements.txt`, and backend test suite (`backend/tests/`).
+- **Integration & safety fix:** Guarding `CheckoutScreen` Firestore sync behind `Firebase.apps.isEmpty` via `firestoreOrderRepositoryProvider` instead of instantiating `FirestoreOrderRepository()` directly.
+- **Milestone 2 documentation & checklists:** First-pass `RELEASE.md`, `PRIVACY.md`, and `ACCESSIBILITY.md` based on the Week 14 starter templates; updated `README.md`, `MILESTONE.md`, and `AI_USAGE.md`.
+
+**Files created/modified:**
+- `firestore.rules`, `firebase.json`, `lib/firebase_options.dart`
+- `lib/features/auth/{domain/app_user,domain/auth_error_mapper,domain/auth_repository,domain/user_role_mapper,domain/repositories/user_repository,data/repositories/firestore_user_repository}.dart`
+- `lib/features/menu/data/repositories/firestore_menu_repository.dart`
+- `lib/features/orders/{domain/wait_time_calculator,data/repositories/firestore_order_repository,presentation/providers/order_providers,presentation/screens/order_tracking_screen}.dart`
+- `lib/features/cart/presentation/screens/checkout_screen.dart`
+- `backend/{.env.example,.gitignore,requirements.txt}`, `backend/app/...`, `backend/tests/{test_api_updates,test_auth_and_authorization,test_firestore_repositories}.py`
+- `test/tinsae_firestore_data_test.dart`
+- `RELEASE.md`, `PRIVACY.md`, `ACCESSIBILITY.md`, `README.md`, `MILESTONE.md`, `AI_USAGE.md`
+
+**Manual verification performed:**
+- `flutter analyze --fatal-infos` — No issues found.
+- `flutter test --coverage` — 166/166 tests passed (coverage summary recorded in `MILESTONE.md`).
+- `backend\.venv\Scripts\python.exe -m pytest tests -v` (from `backend/`) — 33/33 tests passed (18 subtests passed).
+- **Not yet verified live:** Live Firebase Console rule deployment, live backend with service-account credentials, physical device TalkBack/VoiceOver audit, and Android release signing.
+
+---
+
+## Member 1 — Simret Yitbarek (FastAPI Backend & Core Integration)
+
+**AI tools used:** GitHub Copilot / ChatGPT (self-reported in PR #7 / branch `milestone-2-backend`)
+
+**AI-use level:** Light–moderate — initial FastAPI backend scaffolding, API route structure, and Flutter API client (`lib/core/network/api_client.dart`, `ApiMenuRepository`, `ApiOrderRepository`).
+
+**Files created/modified:**
+- `backend/app/main.py`, `backend/app/api/routes/{menu,orders}.py`, `backend/app/core/auth.py`, `backend/app/repositories/{menu_repository,order_repository}.py`, `backend/app/schemas/{menu,menu_update,order}.py`, `backend/app/services/order_service.py`
+- `lib/core/network/{api_client,api_client_provider}.dart`, `lib/features/menu/data/repositories/api_menu_repository.dart`, `lib/features/cart/data/repositories/api_order_repository.dart`
+- `test/{api_menu_repository_test,api_order_repository_test,cart_order_submission_test}.dart`
+
+**Verification performed:**
+- Covered by `flutter test` and `backend` `pytest` suites. *(Note: Simret should expand her verification notes here if additional tools were used.)*
+
+---
+
+## Member 4 — Yared Gebre (Staff & Manager Dashboards)
+
+**AI-use level:** No additional Milestone 2 AI-assisted files authored on `main` beyond Milestone 1 dashboard screens integrated with Firestore providers by the team. *(Update this section before final submission if AI tools are used for QR scanning and Gemini recommendations.)*

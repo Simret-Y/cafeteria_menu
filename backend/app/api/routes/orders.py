@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, status
 
-from app.core.auth import get_current_user_id
+from app.core.auth import CurrentUser, get_current_user, require_roles
+from app.core.dependencies import get_menu_repository, get_order_repository
+from app.repositories.contracts import MenuRepository, OrderRepository
 from app.schemas.order import (
     CreateOrderRequest,
     OrderListResponse,
     OrderResponse,
-    OrderStatusUpdate,
+    OrderStatusUpdateRequest,
 )
 from app.services.order_service import (
     create_order,
@@ -24,24 +26,43 @@ router = APIRouter(prefix="/orders", tags=["orders"])
 )
 def submit_order(
     order_request: CreateOrderRequest,
-    user_id: str = Depends(get_current_user_id),
+    user: CurrentUser = Depends(require_roles("customer")),
+    menu_repository: MenuRepository = Depends(get_menu_repository),
+    order_repository: OrderRepository = Depends(get_order_repository),
 ) -> OrderResponse:
-    return create_order(order_request, user_id)
+    return create_order(
+        order_request,
+        user.uid,
+        menu_repository,
+        order_repository,
+    )
 
 
 @router.get("", response_model=OrderListResponse)
-def retrieve_orders() -> OrderListResponse:
-    return OrderListResponse(items=list_orders())
+def retrieve_orders(
+    user: CurrentUser = Depends(get_current_user),
+    order_repository: OrderRepository = Depends(get_order_repository),
+) -> OrderListResponse:
+    return OrderListResponse(items=list_orders(user, order_repository))
 
 
 @router.get("/{order_id}", response_model=OrderResponse)
-def retrieve_order(order_id: str) -> OrderResponse:
-    return get_order(order_id)
-
-
-@router.patch("/{order_id}/status", response_model=OrderResponse)
-def change_order_status(
+def retrieve_order(
     order_id: str,
-    update: OrderStatusUpdate,
+    user: CurrentUser = Depends(get_current_user),
+    order_repository: OrderRepository = Depends(get_order_repository),
 ) -> OrderResponse:
-    return update_order_status(order_id, update.status)
+    return get_order(order_id, user, order_repository)
+
+
+@router.patch(
+    "/{order_id}/status",
+    response_model=OrderResponse,
+    dependencies=[Depends(require_roles("staff", "manager"))],
+)
+def set_order_status(
+    order_id: str,
+    request: OrderStatusUpdateRequest,
+    order_repository: OrderRepository = Depends(get_order_repository),
+) -> OrderResponse:
+    return update_order_status(order_id, request.status, order_repository)
