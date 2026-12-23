@@ -375,5 +375,58 @@ void main() {
         expect(await cartStorage.loadCart(), hasLength(1));
       },
     );
+
+    testWidgets(
+      'tapping Track Order after HTTP 201 displays the newly placed API order',
+      (WidgetTester tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final cartStorage = CartLocalDataSource(preferences: prefs);
+        final orderApi = OrderApiService(
+          baseUrl: testBaseUrl,
+          getAuthToken: () async => 'firebase-token-abc',
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode(
+                sampleApiOrderResponse(
+                  id: 'order_900',
+                  pickupToken: 'B42',
+                  totalAmount: 150.0,
+                  estimatedWaitMinutes: 12,
+                  status: 'pending',
+                ),
+              ),
+              201,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            orderApiService: orderApi,
+            cartLocalDataSource: cartStorage,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _goToCheckoutWithOneItem(tester);
+
+        final placeButton = find.byKey(const ValueKey('place_order_button'));
+        await tester.ensureVisible(placeButton);
+        await tester.tap(placeButton);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Order Placed'), findsOneWidget);
+        expect(await cartStorage.loadCart(), isEmpty);
+
+        await tester.tap(find.text('Track Order'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Order Tracking'), findsWidgets);
+        expect(find.text('Order order_900'), findsOneWidget);
+        expect(find.text('PENDING'), findsOneWidget);
+        expect(find.text('Pickup token: B42'), findsOneWidget);
+        expect(find.text('Estimated wait: ~12 minutes'), findsOneWidget);
+        expect(find.text('Order Items'), findsOneWidget);
+      },
+    );
   });
 }

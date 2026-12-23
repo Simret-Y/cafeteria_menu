@@ -209,6 +209,25 @@ class CartNotifier extends Notifier<CartState> {
     await waitForPersistence();
   }
 
+  /// Stores the backend-confirmed [order] as [CartState.lastPlacedOrder],
+  /// clears the in-memory and persisted cart, and waits for storage cleanup.
+  Future<void> recordPlacedOrderAndClearCart(CheckoutOrder order) async {
+    _hasMutated = true;
+    final updatedItems = ref.read(cartRepositoryProvider).clear();
+    final updatedOrders = state.placedOrders.any(
+      (existing) => existing.orderId == order.orderId,
+    )
+        ? state.placedOrders
+        : [order, ...state.placedOrders];
+    state = state.copyWith(
+      items: updatedItems,
+      lastPlacedOrder: order,
+      placedOrders: updatedOrders,
+    );
+    _enqueuePersist(updatedItems);
+    await waitForPersistence();
+  }
+
   void selectPaymentMethod(PaymentMethod method) {
     state = state.copyWith(selectedPaymentMethod: method);
   }

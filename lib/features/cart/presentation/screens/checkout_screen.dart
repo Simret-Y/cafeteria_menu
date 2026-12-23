@@ -7,9 +7,13 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/validators/form_validators.dart';
 import '../../../auth/presentation/providers/auth_form_providers.dart';
 import '../../../menu/presentation/widgets/meal_visual.dart';
+import '../../../orders/data/dtos/order_response_dto.dart';
 import '../../../orders/presentation/providers/order_api_providers.dart';
+import '../../../orders/presentation/providers/order_providers.dart'
+    show orderProvider;
 import '../../data/mappers/checkout_order_request_mapper.dart';
 import '../../domain/entities/checkout_order.dart';
+import '../../domain/entities/order_line_item.dart';
 import '../providers/cart_providers.dart';
 
 /// Checkout screen with customer pickup validation, payment selection, and
@@ -301,12 +305,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         paymentMethod: cart.selectedPaymentMethod,
       );
 
+      final orderNotifier = ref.read(orderProvider.notifier);
+      final cartNotifier = ref.read(cartProvider.notifier);
+
       final order = await ref
           .read(orderApiServiceProvider)
           .createOrder(requestDto);
 
-      // Clear cart ONLY after the backend confirms order creation.
-      await ref.read(cartProvider.notifier).clearCartAndWait();
+      // Save the confirmed API order and clear the cart ONLY after HTTP 201.
+      final checkoutOrder = _toCheckoutOrder(order);
+      orderNotifier.trackFromCheckout(checkoutOrder);
+      await cartNotifier.recordPlacedOrderAndClearCart(checkoutOrder);
 
       if (!mounted) return;
       await showDialog<void>(
@@ -368,5 +377,44 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  CheckoutOrder _toCheckoutOrder(OrderResponseDto order) {
+    PaymentMethod? parsedPaymentMethod;
+    final rawPayment = order.paymentMethod;
+    if (rawPayment != null && rawPayment.isNotEmpty) {
+      for (final method in PaymentMethod.values) {
+        if (method.name == rawPayment) {
+          parsedPaymentMethod = method;
+          break;
+        }
+      }
+    }
+
+    return CheckoutOrder(
+      orderId: order.id,
+      userId: order.userId,
+      customerName: order.customerName,
+      phoneNumber: order.phoneNumber,
+      pickupNote: order.pickupNote,
+      paymentMethod: parsedPaymentMethod,
+      items: List.unmodifiable(
+        order.items.map(
+          (item) => OrderLineItem(
+            menuItemId: item.menuItemId,
+            name: item.name,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
+            subtotal: item.subtotal,
+          ),
+        ),
+      ),
+      totalPrice: order.totalAmount,
+      status: order.status,
+      estimatedWaitMinutes: order.estimatedWaitMinutes,
+      pickupToken: order.pickupToken,
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+    );
   }
 }
