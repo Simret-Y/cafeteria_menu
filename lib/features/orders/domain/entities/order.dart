@@ -1,6 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
-import '../../../cart/domain/entities/cart_item.dart';
+import '../../../cart/domain/entities/order_line_item.dart';
 import 'order_status.dart';
 
 part 'order.freezed.dart';
@@ -20,7 +20,7 @@ abstract class Order with _$Order {
     required String customerName,
 
     /// Snapshot of cart items at the time of ordering.
-    required List<CartItem> items,
+    required List<OrderLineItem> items,
 
     /// Pre-calculated total in ETB.
     required double totalPrice,
@@ -31,7 +31,7 @@ abstract class Order with _$Order {
     /// Timestamp when the order was placed.
     required DateTime createdAt,
 
-    /// Current lifecycle status, starts at [OrderStatus.placed].
-    @Default(OrderStatus.placed) OrderStatus status,
+    /// Current API lifecycle status, starts at [OrderStatus.pending].
+    @Default(OrderStatus.pending) OrderStatus status,
   }) = _Order;
 }

@@ -1,65 +1,59 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/app_bottom_nav.dart';
 import '../../../cart/domain/entities/cart_item.dart';
-import '../../../cart/domain/entities/checkout_order.dart';
 import '../../../cart/domain/entities/order_line_item.dart';
 import '../../../cart/presentation/providers/cart_providers.dart';
-import '../../domain/entities/order.dart';
 import '../../domain/entities/order_status.dart';
 import '../providers/order_providers.dart';
 
-class OrderTrackingScreen extends ConsumerStatefulWidget {
+class OrderTrackingScreen extends ConsumerWidget {
   const OrderTrackingScreen({super.key});
 
   @override
-  ConsumerState<OrderTrackingScreen> createState() =>
-      _OrderTrackingScreenState();
-}
-
-class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
-  @override
-  void initState() {
-    super.initState();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final lastOrder = ref.read(cartProvider).lastPlacedOrder;
-      if (lastOrder != null) {
-        ref.read(orderProvider.notifier).trackFromCheckout(lastOrder);
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final trackedOrder = ref.watch(latestOrderProvider);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final orderState = ref.watch(latestOrderProvider);
+    final trackedOrder = orderState.asData?.value;
     final checkoutOrder = ref.watch(cartProvider).lastPlacedOrder;
 
     if (trackedOrder == null && checkoutOrder == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Order Tracking')),
         bottomNavigationBar: const AppBottomNav(),
-        body: const Center(
-          child: Text(
-            'No active order.\nPlace an order from the menu to track it here.',
-            textAlign: TextAlign.center,
+        body: orderState.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Could not load your orders. Please try again.'),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => ref.read(orderProvider.notifier).refresh(),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+          data: (_) => const Center(
+            child: Text(
+              'No active order.\nPlace an order from the menu to track it here.',
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       );
     }
 
-    final status = trackedOrder?.status ?? OrderStatus.placed;
-    final orderId = trackedOrder?.id ?? checkoutOrder?.orderId ?? '';
+    final status = OrderStatus.fromApi(
+      trackedOrder?.status ?? checkoutOrder?.status ?? 'pending',
+    );
+    final orderId = trackedOrder?.orderId ?? checkoutOrder?.orderId ?? '';
     final customerName =
-        trackedOrder?.customerName ??
-        checkoutOrder?.customerName ??
-        '';
+        trackedOrder?.customerName ?? checkoutOrder?.customerName ?? 'Customer';
     final totalPrice =
-        trackedOrder?.totalPrice ??
-        checkoutOrder?.totalPrice ??
-        0.0;
+        trackedOrder?.totalPrice ?? checkoutOrder?.totalPrice ?? 0.0;
     final waitMinutes =
         trackedOrder?.estimatedWaitMinutes ??
         checkoutOrder?.estimatedWaitMinutes ??
@@ -69,7 +63,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
         ? trackedOrder.items
         : checkoutOrder?.items ?? <dynamic>[];
 
-    final pickupToken = checkoutOrder?.pickupToken;
+    final pickupToken = trackedOrder?.pickupToken ?? checkoutOrder?.pickupToken;
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
@@ -77,10 +71,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
         backgroundColor: const Color(0xFF1E293B),
         title: const Text(
           'Order Tracking',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
       ),
@@ -88,10 +79,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          _OrderHeader(
-            orderId: orderId,
-            customerName: customerName,
-          ),
+          _OrderHeader(orderId: orderId, customerName: customerName),
           if (pickupToken != null) ...[
             const SizedBox(height: 16),
             _InfoCard(
@@ -106,15 +94,9 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
           else
             _StatusStepper(currentStatus: status),
           const SizedBox(height: 20),
-          _WaitTimeCard(
-            minutes: waitMinutes,
-            status: status,
-          ),
+          _WaitTimeCard(minutes: waitMinutes, status: status),
           const SizedBox(height: 20),
-          _OrderSummaryCard(
-            items: items,
-            totalPrice: totalPrice,
-          ),
+          _OrderSummaryCard(items: items, totalPrice: totalPrice),
           const SizedBox(height: 20),
           _QrPlaceholderCard(
             orderId: orderId,
@@ -127,10 +109,7 @@ class _OrderTrackingScreenState extends ConsumerState<OrderTrackingScreen> {
 }
 
 class _OrderHeader extends StatelessWidget {
-  const _OrderHeader({
-    required this.orderId,
-    required this.customerName,
-  });
+  const _OrderHeader({required this.orderId, required this.customerName});
 
   final String orderId;
   final String customerName;
@@ -148,11 +127,7 @@ class _OrderHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.receipt_long,
-            color: Colors.white,
-            size: 28,
-          ),
+          const Icon(Icons.receipt_long, color: Colors.white, size: 28),
           const SizedBox(height: 12),
           Text(
             'Order $orderId',
@@ -260,8 +235,8 @@ class _StatusStepper extends StatelessWidget {
                   i < currentStep
                       ? Icons.check_circle
                       : i == currentStep
-                          ? Icons.radio_button_checked
-                          : Icons.circle_outlined,
+                      ? Icons.radio_button_checked
+                      : Icons.circle_outlined,
                   color: i <= currentStep
                       ? const Color(0xFF22C55E)
                       : Colors.white38,
@@ -271,9 +246,7 @@ class _StatusStepper extends StatelessWidget {
                 Text(
                   steps[i].label,
                   style: TextStyle(
-                    color: i <= currentStep
-                        ? Colors.white
-                        : Colors.white38,
+                    color: i <= currentStep ? Colors.white : Colors.white38,
                     fontWeight: i == currentStep
                         ? FontWeight.bold
                         : FontWeight.normal,
@@ -300,10 +273,7 @@ class _StatusStepper extends StatelessWidget {
 }
 
 class _WaitTimeCard extends StatelessWidget {
-  const _WaitTimeCard({
-    required this.minutes,
-    required this.status,
-  });
+  const _WaitTimeCard({required this.minutes, required this.status});
 
   final int minutes;
   final OrderStatus status;
@@ -350,10 +320,7 @@ class _WaitTimeCard extends StatelessWidget {
 }
 
 class _OrderSummaryCard extends StatelessWidget {
-  const _OrderSummaryCard({
-    required this.items,
-    required this.totalPrice,
-  });
+  const _OrderSummaryCard({required this.items, required this.totalPrice});
 
   final List<dynamic> items;
   final double totalPrice;
@@ -441,10 +408,7 @@ class _OrderSummaryCard extends StatelessWidget {
 }
 
 class _QrPlaceholderCard extends StatelessWidget {
-  const _QrPlaceholderCard({
-    required this.orderId,
-    required this.isReady,
-  });
+  const _QrPlaceholderCard({required this.orderId, required this.isReady});
 
   final String orderId;
   final bool isReady;
@@ -466,9 +430,7 @@ class _QrPlaceholderCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            isReady
-                ? 'Show QR to Staff'
-                : 'QR Code available when ready',
+            isReady ? 'Show QR to Staff' : 'QR Code available when ready',
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
@@ -499,9 +461,7 @@ class _CancelledBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.red.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Colors.red.withValues(alpha: 0.4),
-        ),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.4)),
       ),
       child: const Row(
         children: [
@@ -510,10 +470,7 @@ class _CancelledBanner extends StatelessWidget {
           Expanded(
             child: Text(
               'Order Cancelled\nPlease contact the cafeteria for assistance.',
-              style: TextStyle(
-                color: Colors.red,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
             ),
           ),
         ],

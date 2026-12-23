@@ -1,19 +1,43 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/domain/auth_repository.dart';
+import 'features/auth/domain/user_profile_repository.dart';
+import 'features/auth/presentation/providers/auth_providers.dart';
+import 'firebase_options.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const CafeteriaApp());
 }
 
 class CafeteriaApp extends StatelessWidget {
-  const CafeteriaApp({super.key});
+  const CafeteriaApp({
+    super.key,
+    this.authRepository,
+    this.userProfileRepository,
+  });
+
+  final AuthRepository? authRepository;
+  final UserProfileRepository? userProfileRepository;
 
   @override
   Widget build(BuildContext context) {
-    return const ProviderScope(child: _RoutedApp());
+    return ProviderScope(
+      overrides: [
+        if (authRepository != null)
+          authRepositoryProvider.overrideWithValue(authRepository!),
+        if (userProfileRepository != null)
+          userProfileRepositoryProvider.overrideWithValue(
+            userProfileRepository!,
+          ),
+      ],
+      child: const _RoutedApp(),
+    );
   }
 }
 

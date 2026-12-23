@@ -2,34 +2,73 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/app_bottom_nav.dart';
+import '../../../cart/domain/entities/checkout_order.dart';
 import '../../../orders/domain/entities/order_status.dart';
+import '../../../orders/domain/repositories/order_repository.dart';
 import '../../../orders/presentation/providers/order_providers.dart';
 
-/// Staff Dashboard — displays incoming orders and allows prototype
-/// status updates (placed → preparing → ready → completed).
-///
-/// Owned by Yared Gebre (Member 4).
-/// Real-time Firestore sync is deferred to Milestone 2.
-class StaffDashboardScreen extends ConsumerWidget {
+class StaffDashboardScreen extends ConsumerStatefulWidget {
   const StaffDashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StaffDashboardScreen> createState() =>
+      _StaffDashboardScreenState();
+}
+
+class _StaffDashboardScreenState extends ConsumerState<StaffDashboardScreen> {
+  String? _updatingOrderId;
+
+  @override
+  Widget build(BuildContext context) {
     final orders = ref.watch(orderProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Staff Dashboard'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh orders',
+            onPressed: orders.isLoading
+                ? null
+                : () => ref.read(orderProvider.notifier).refresh(),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       bottomNavigationBar: const AppBottomNav(),
-      body: orders.isEmpty
-          ? _buildEmpty(theme)
-          : _buildOrderList(context, ref, orders, theme),
+      body: orders.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => _buildError(context, error),
+        data: (items) => items.isEmpty
+            ? _buildEmpty(theme)
+            : _buildOrderList(context, items, theme),
+      ),
     );
   }
 
-  // ── Empty state ──────────────────────────────────────────────────────────
+  Widget _buildError(BuildContext context, Object error) {
+    final message = error is OrderManagementException
+        ? error.message
+        : 'Could not load orders. Please try again.';
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => ref.read(orderProvider.notifier).refresh(),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildEmpty(ThemeData theme) {
     return Center(
@@ -55,12 +94,9 @@ class StaffDashboardScreen extends ConsumerWidget {
     );
   }
 
-  // ── Order list ───────────────────────────────────────────────────────────
-
   Widget _buildOrderList(
     BuildContext context,
-    WidgetRef ref,
-    List<dynamic> orders,
+    List<CheckoutOrder> orders,
     ThemeData theme,
   ) {
     return ListView.separated(
@@ -71,33 +107,45 @@ class StaffDashboardScreen extends ConsumerWidget {
         final order = orders[index];
         return _OrderCard(
           order: order,
-          onStatusChange: (newStatus) {
-            ref
-                .read(orderProvider.notifier)
-                .updateStatus(order.id as String, newStatus);
-          },
+          isUpdating: _updatingOrderId == order.orderId,
+          onStatusChange: (newStatus) => _updateStatus(order, newStatus),
         );
       },
     );
   }
+
+  Future<void> _updateStatus(CheckoutOrder order, OrderStatus status) async {
+    setState(() => _updatingOrderId = order.orderId);
+    try {
+      await ref
+          .read(orderProvider.notifier)
+          .updateStatus(order.orderId, status);
+    } on OrderManagementException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _updatingOrderId = null);
+    }
+  }
 }
 
-// ── Order Card ─────────────────────────────────────────────────────────────
-
 class _OrderCard extends StatelessWidget {
-  const _OrderCard({required this.order, required this.onStatusChange});
+  const _OrderCard({
+    required this.order,
+    required this.isUpdating,
+    required this.onStatusChange,
+  });
 
-  final dynamic order;
-  final void Function(OrderStatus) onStatusChange;
+  final CheckoutOrder order;
+  final bool isUpdating;
+  final Future<void> Function(OrderStatus) onStatusChange;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = order.status as OrderStatus;
-    final orderId = order.id as String;
-    final customerName = order.customerName as String;
-    final totalPrice = order.totalPrice as double;
-    final waitMinutes = order.estimatedWaitMinutes as int;
+    final status = OrderStatus.fromApi(order.status);
 
     return Card(
       child: Padding(
@@ -105,12 +153,11 @@ class _OrderCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header row
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    orderId,
+                    order.orderId,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -121,7 +168,7 @@ class _OrderCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              customerName,
+              order.customerName ?? 'Customer',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -136,12 +183,12 @@ class _OrderCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  '~$waitMinutes min',
+                  '~${order.estimatedWaitMinutes} min',
                   style: theme.textTheme.bodySmall,
                 ),
                 const Spacer(),
                 Text(
-                  'ETB ${totalPrice.toStringAsFixed(0)}',
+                  'ETB ${order.totalPrice.toStringAsFixed(0)}',
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: theme.colorScheme.primary,
                     fontWeight: FontWeight.bold,
@@ -149,7 +196,6 @@ class _OrderCard extends StatelessWidget {
                 ),
               ],
             ),
-            // Status action buttons
             if (status.isActive) ...[
               const SizedBox(height: 12),
               const Divider(height: 1),
@@ -171,14 +217,22 @@ class _OrderCard extends StatelessWidget {
         Expanded(
           child: FilledButton.icon(
             key: ValueKey('action_${next.name}'),
-            onPressed: () => onStatusChange(next),
-            icon: Icon(_iconFor(next), size: 18),
+            onPressed: isUpdating ? null : () => onStatusChange(next),
+            icon: isUpdating
+                ? const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(_iconFor(next), size: 18),
             label: Text('Mark as ${next.label}'),
           ),
         ),
         const SizedBox(width: 8),
         OutlinedButton(
-          onPressed: () => onStatusChange(OrderStatus.cancelled),
+          onPressed: isUpdating
+              ? null
+              : () => onStatusChange(OrderStatus.cancelled),
           child: const Text('Cancel'),
         ),
       ],
@@ -187,13 +241,16 @@ class _OrderCard extends StatelessWidget {
 
   OrderStatus? _nextStatus(OrderStatus current) {
     switch (current) {
+      case OrderStatus.pending:
+      case OrderStatus.accepted:
       case OrderStatus.placed:
         return OrderStatus.preparing;
       case OrderStatus.preparing:
         return OrderStatus.ready;
       case OrderStatus.ready:
         return OrderStatus.completed;
-      default:
+      case OrderStatus.completed:
+      case OrderStatus.cancelled:
         return null;
     }
   }
@@ -206,13 +263,14 @@ class _OrderCard extends StatelessWidget {
         return Icons.check_circle_outline;
       case OrderStatus.completed:
         return Icons.done_all;
-      default:
+      case OrderStatus.pending:
+      case OrderStatus.accepted:
+      case OrderStatus.placed:
+      case OrderStatus.cancelled:
         return Icons.arrow_forward;
     }
   }
 }
-
-// ── Status Chip ────────────────────────────────────────────────────────────
 
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.status});
@@ -221,6 +279,8 @@ class _StatusChip extends StatelessWidget {
   Color _color(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     switch (status) {
+      case OrderStatus.pending:
+      case OrderStatus.accepted:
       case OrderStatus.placed:
         return cs.primary;
       case OrderStatus.preparing:

@@ -24,20 +24,16 @@ class AppBottomNav extends ConsumerWidget {
     final destinations = switch (role) {
       UserRole.customer => const [
         _NavDestination(AppRoutes.home, 'Home', Icons.home),
-        _NavDestination(
-          AppRoutes.orderTracking,
-          'Orders',
-          Icons.receipt_long,
-        ),
+        _NavDestination(AppRoutes.orderTracking, 'Orders', Icons.receipt_long),
         _NavDestination(AppRoutes.cart, 'Cart', Icons.shopping_cart),
       ],
       UserRole.staff => const [
+        _NavDestination(AppRoutes.staffDashboard, 'Dashboard', Icons.dashboard),
         _NavDestination(
-          AppRoutes.staffDashboard,
-          'Dashboard',
-          Icons.dashboard,
+          AppRoutes.qrScanner,
+          'QR Scanner',
+          Icons.qr_code_scanner,
         ),
-        _NavDestination(AppRoutes.qrScanner, 'QR Scanner', Icons.qr_code_scanner),
       ],
       UserRole.manager => const [
         _NavDestination(
@@ -52,14 +48,21 @@ class AppBottomNav extends ConsumerWidget {
     };
 
     return NavigationBar(
-      selectedIndex: destinations.indexWhere(
-        (d) => currentPath == d.path,
-      ).clamp(0, destinations.length - 1),
-      onDestinationSelected: (index) {
+      selectedIndex: destinations
+          .indexWhere((d) => currentPath == d.path)
+          .clamp(0, destinations.length - 1),
+      onDestinationSelected: (index) async {
         final destination = destinations[index];
         if (destination.path.isEmpty) {
-          ref.read(authProvider.notifier).signOut();
-          context.go(AppRoutes.login);
+          try {
+            await ref.read(authProvider.notifier).signOut();
+            if (context.mounted) context.go(AppRoutes.login);
+          } on AuthFailure catch (error) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(error.message)));
+            }
+          }
         } else {
           context.go(destination.path);
         }

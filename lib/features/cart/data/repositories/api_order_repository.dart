@@ -3,9 +3,13 @@ import 'package:cafeteria_app/core/network/api_client.dart';
 import '../../domain/entities/cart_item.dart';
 import '../../domain/entities/checkout_order.dart';
 import '../../domain/entities/order_line_item.dart';
-import '../../domain/repositories/order_repository.dart';
+import '../../domain/repositories/order_repository.dart' as checkout;
+import '../../../orders/domain/entities/order_status.dart';
+import '../../../orders/domain/repositories/order_repository.dart'
+    as management;
 
-class ApiOrderRepository implements OrderRepository {
+class ApiOrderRepository
+    implements checkout.OrderRepository, management.OrderManagementRepository {
   const ApiOrderRepository(this._apiClient);
 
   final ApiClient _apiClient;
@@ -31,9 +35,13 @@ class ApiOrderRepository implements OrderRepository {
 
     late final Object? response;
     try {
-      response = await _apiClient.postJson('orders', requestBody);
+      response = await _apiClient.postJson(
+        'orders',
+        requestBody,
+        requiresAuth: true,
+      );
     } on ApiException catch (error) {
-      throw OrderSubmissionException(
+      throw checkout.OrderSubmissionException(
         _messageForApiException(error),
         statusCode: error.statusCode,
       );
@@ -42,7 +50,60 @@ class ApiOrderRepository implements OrderRepository {
     try {
       return _parseOrder(response);
     } on FormatException catch (error) {
-      throw OrderSubmissionException(
+      throw checkout.OrderSubmissionException(
+        'The cafeteria service returned an invalid order response: $error',
+      );
+    }
+  }
+
+  @override
+  Future<List<CheckoutOrder>> getOrders() {
+    return _withOrderErrors(() async {
+      final response = await _apiClient.getJson('orders', requiresAuth: true);
+      final json = _object(response, 'Order list response');
+      final rawItems = json['items'];
+      if (rawItems is! List) {
+        throw const FormatException(
+          'Order list response must contain an items array.',
+        );
+      }
+      return List.unmodifiable(rawItems.map(_parseOrder));
+    });
+  }
+
+  @override
+  Future<CheckoutOrder> getOrderById(String id) {
+    return _withOrderErrors(() async {
+      final response = await _apiClient.getJson(
+        'orders/${Uri.encodeComponent(id)}',
+        requiresAuth: true,
+      );
+      return _parseOrder(response);
+    });
+  }
+
+  @override
+  Future<CheckoutOrder> updateStatus(String id, OrderStatus status) {
+    return _withOrderErrors(() async {
+      final response = await _apiClient.patchJson(
+        'orders/${Uri.encodeComponent(id)}/status',
+        {'status': status.apiValue},
+        requiresAuth: true,
+      );
+      return _parseOrder(response);
+    });
+  }
+
+  Future<T> _withOrderErrors<T>(Future<T> Function() operation) async {
+    try {
+      return await operation();
+    } on ApiException catch (error) {
+      throw management.OrderManagementException(
+        _messageForOrderApiException(error),
+        statusCode: error.statusCode,
+      );
+    } on FormatException catch (error) {
+      throw management.OrderManagementException(
         'The cafeteria service returned an invalid order response: $error',
       );
     }
@@ -54,6 +115,8 @@ class ApiOrderRepository implements OrderRepository {
     if (rawItems is! List) {
       throw const FormatException('Order response items must be a list.');
     }
+    final orderStatus = _required<String>(json, 'status');
+    OrderStatus.fromApi(orderStatus);
 
     final rawPaymentMethod = json['paymentMethod'];
     PaymentMethod? paymentMethod;
@@ -73,7 +136,7 @@ class ApiOrderRepository implements OrderRepository {
       paymentMethod: paymentMethod,
       items: [for (final item in rawItems) _parseOrderItem(item)],
       totalPrice: _required<num>(json, 'totalAmount').toDouble(),
-      status: _required<String>(json, 'status'),
+      status: orderStatus,
       estimatedWaitMinutes: _required<int>(json, 'estimatedWaitMinutes'),
       pickupToken: _required<String>(json, 'pickupToken'),
       createdAt: _parseDateTime(json, 'createdAt'),
@@ -134,6 +197,10 @@ class ApiOrderRepository implements OrderRepository {
 
   String _messageForApiException(ApiException error) {
     switch (error.statusCode) {
+      case 401:
+        return 'Your session has expired. Sign in again to place your order.';
+      case 403:
+        return 'Your account is not authorized to place this order.';
       case 404:
         return 'A menu item in this order no longer exists. Refresh the menu and review your cart.';
       case 409:
@@ -147,10 +214,38 @@ class ApiOrderRepository implements OrderRepository {
     return switch (error.kind) {
       ApiExceptionKind.network || ApiExceptionKind.timeout => 'Could not reach the cafeteria service. Check your connection and try again.',
       ApiExceptionKind.invalidJson => 'The cafeteria service returned an unreadable response. Please check with staff before retrying.',
+      ApiExceptionKind.authentication =>
+        'Your session has expired. Sign in again to place your order.',
       ApiExceptionKind.http =>
         'The order could not be submitted. Please try again.',
       ApiExceptionKind.unknown =>
         'An unexpected error occurred while submitting your order.',
+    };
+  }
+
+  String _messageForOrderApiException(ApiException error) {
+    switch (error.statusCode) {
+      case 401:
+        return 'Your session has expired. Sign in again to view or update orders.';
+      case 403:
+        return 'Your account is not authorized to perform this order action.';
+      case 404:
+        return 'The requested order could not be found.';
+      case 422:
+        return 'The order status was rejected. Refresh the order and try again.';
+      case final statusCode? when statusCode >= 500:
+        return 'The cafeteria service is temporarily unavailable. Please try again.';
+    }
+
+    return switch (error.kind) {
+      ApiExceptionKind.network || ApiExceptionKind.timeout => 'Could not reach the cafeteria service. Check your connection and try again.',
+      ApiExceptionKind.invalidJson =>
+        'The cafeteria service returned an unreadable response.',
+      ApiExceptionKind.authentication =>
+        'Your session has expired. Sign in again to view or update orders.',
+      ApiExceptionKind.http =>
+        'The order request failed. Please refresh and try again.',
+      ApiExceptionKind.unknown => 'An unexpected error occurred while communicating with the cafeteria service.',
     };
   }
 }

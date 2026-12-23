@@ -18,10 +18,10 @@ mixin _$Order {
 /// Unique order identifier (e.g. 'ORD-104').
  String get id;/// Customer display name captured at checkout.
  String get customerName;/// Snapshot of cart items at the time of ordering.
- List<CartItem> get items;/// Pre-calculated total in ETB.
+ List<OrderLineItem> get items;/// Pre-calculated total in ETB.
  double get totalPrice;/// Estimated minutes until pickup, computed from item prep times.
  int get estimatedWaitMinutes;/// Timestamp when the order was placed.
- DateTime get createdAt;/// Current lifecycle status, starts at [OrderStatus.placed].
+ DateTime get createdAt;/// Current API lifecycle status, starts at [OrderStatus.pending].
  OrderStatus get status;
 /// Create a copy of Order
 /// with the given fields replaced by the non-null parameter values.
@@ -58,7 +58,7 @@ abstract mixin class $OrderCopyWith<$Res>  {
   factory $OrderCopyWith(Order value, $Res Function(Order) _then) = _$OrderCopyWithImpl;
 @useResult
 $Res call({
- String id, String customerName, List<CartItem> items, double totalPrice, int estimatedWaitMinutes, DateTime createdAt, OrderStatus status
+ String id, String customerName, List<OrderLineItem> items, double totalPrice, int estimatedWaitMinutes, DateTime createdAt, OrderStatus status
 });
 
 
@@ -80,7 +80,7 @@ class _$OrderCopyWithImpl<$Res>
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,customerName: null == customerName ? _self.customerName : customerName // ignore: cast_nullable_to_non_nullable
 as String,items: null == items ? _self.items : items // ignore: cast_nullable_to_non_nullable
-as List<CartItem>,totalPrice: null == totalPrice ? _self.totalPrice : totalPrice // ignore: cast_nullable_to_non_nullable
+as List<OrderLineItem>,totalPrice: null == totalPrice ? _self.totalPrice : totalPrice // ignore: cast_nullable_to_non_nullable
 as double,estimatedWaitMinutes: null == estimatedWaitMinutes ? _self.estimatedWaitMinutes : estimatedWaitMinutes // ignore: cast_nullable_to_non_nullable
 as int,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
@@ -169,7 +169,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String customerName,  List<CartItem> items,  double totalPrice,  int estimatedWaitMinutes,  DateTime createdAt,  OrderStatus status)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String customerName,  List<OrderLineItem> items,  double totalPrice,  int estimatedWaitMinutes,  DateTime createdAt,  OrderStatus status)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Order() when $default != null:
 return $default(_that.id,_that.customerName,_that.items,_that.totalPrice,_that.estimatedWaitMinutes,_that.createdAt,_that.status);case _:
@@ -190,7 +190,7 @@ return $default(_that.id,_that.customerName,_that.items,_that.totalPrice,_that.e
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String customerName,  List<CartItem> items,  double totalPrice,  int estimatedWaitMinutes,  DateTime createdAt,  OrderStatus status)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String customerName,  List<OrderLineItem> items,  double totalPrice,  int estimatedWaitMinutes,  DateTime createdAt,  OrderStatus status)  $default,) {final _that = this;
 switch (_that) {
 case _Order():
 return $default(_that.id,_that.customerName,_that.items,_that.totalPrice,_that.estimatedWaitMinutes,_that.createdAt,_that.status);case _:
@@ -210,7 +210,7 @@ return $default(_that.id,_that.customerName,_that.items,_that.totalPrice,_that.e
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String customerName,  List<CartItem> items,  double totalPrice,  int estimatedWaitMinutes,  DateTime createdAt,  OrderStatus status)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String customerName,  List<OrderLineItem> items,  double totalPrice,  int estimatedWaitMinutes,  DateTime createdAt,  OrderStatus status)?  $default,) {final _that = this;
 switch (_that) {
 case _Order() when $default != null:
 return $default(_that.id,_that.customerName,_that.items,_that.totalPrice,_that.estimatedWaitMinutes,_that.createdAt,_that.status);case _:
@@ -225,7 +225,7 @@ return $default(_that.id,_that.customerName,_that.items,_that.totalPrice,_that.e
 
 
 class _Order implements Order {
-  const _Order({required this.id, required this.customerName, required  List<CartItem> items, required this.totalPrice, required this.estimatedWaitMinutes, required this.createdAt, this.status = OrderStatus.placed}): _items = items;
+  const _Order({required this.id, required this.customerName, required  List<OrderLineItem> items, required this.totalPrice, required this.estimatedWaitMinutes, required this.createdAt, this.status = OrderStatus.pending}): _items = items;
   
 
 /// Unique order identifier (e.g. 'ORD-104').
@@ -233,9 +233,9 @@ class _Order implements Order {
 /// Customer display name captured at checkout.
 @override final  String customerName;
 /// Snapshot of cart items at the time of ordering.
- final  List<CartItem> _items;
+ final  List<OrderLineItem> _items;
 /// Snapshot of cart items at the time of ordering.
-@override List<CartItem> get items {
+@override List<OrderLineItem> get items {
   if (_items is EqualUnmodifiableListView) return _items;
   // ignore: implicit_dynamic_type
   return EqualUnmodifiableListView(_items);
@@ -247,7 +247,7 @@ class _Order implements Order {
 @override final  int estimatedWaitMinutes;
 /// Timestamp when the order was placed.
 @override final  DateTime createdAt;
-/// Current lifecycle status, starts at [OrderStatus.placed].
+/// Current API lifecycle status, starts at [OrderStatus.pending].
 @override@JsonKey() final  OrderStatus status;
 
 /// Create a copy of Order
@@ -282,7 +282,7 @@ abstract mixin class _$OrderCopyWith<$Res> implements $OrderCopyWith<$Res> {
   factory _$OrderCopyWith(_Order value, $Res Function(_Order) _then) = __$OrderCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String customerName, List<CartItem> items, double totalPrice, int estimatedWaitMinutes, DateTime createdAt, OrderStatus status
+ String id, String customerName, List<OrderLineItem> items, double totalPrice, int estimatedWaitMinutes, DateTime createdAt, OrderStatus status
 });
 
 
@@ -304,7 +304,7 @@ class __$OrderCopyWithImpl<$Res>
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,customerName: null == customerName ? _self.customerName : customerName // ignore: cast_nullable_to_non_nullable
 as String,items: null == items ? _self._items : items // ignore: cast_nullable_to_non_nullable
-as List<CartItem>,totalPrice: null == totalPrice ? _self.totalPrice : totalPrice // ignore: cast_nullable_to_non_nullable
+as List<OrderLineItem>,totalPrice: null == totalPrice ? _self.totalPrice : totalPrice // ignore: cast_nullable_to_non_nullable
 as double,estimatedWaitMinutes: null == estimatedWaitMinutes ? _self.estimatedWaitMinutes : estimatedWaitMinutes // ignore: cast_nullable_to_non_nullable
 as int,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable

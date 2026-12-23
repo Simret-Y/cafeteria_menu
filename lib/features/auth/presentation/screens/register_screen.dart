@@ -7,7 +7,7 @@ import '../../../../core/validators/form_validators.dart';
 import '../providers/auth_form_providers.dart';
 import '../providers/auth_providers.dart';
 
-/// Registration screen with form validation and prototype role assignment.
+/// Firebase customer registration with form validation.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
@@ -21,6 +21,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  bool _isSubmitting = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -33,7 +35,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedRole = ref.watch(selectedRegisterRoleProvider);
     final obscurePassword = ref.watch(registerObscurePasswordProvider);
     final theme = Theme.of(context);
 
@@ -122,31 +123,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         value,
                         _passwordController.text,
                       ),
-                      onFieldSubmitted: (_) => _submit(selectedRole),
+                      onFieldSubmitted: (_) => _submit(),
                     ),
+                    if (_errorMessage != null) ...[
+                      Text(
+                        _errorMessage!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     const SizedBox(height: 16),
-                    Text('Account Role', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 8),
-                    SegmentedButton<UserRole>(
-                      segments: [
-                        for (final role in UserRole.values)
-                          ButtonSegment<UserRole>(
-                            value: role,
-                            label: Text(userRoleLabel(role)),
-                          ),
-                      ],
-                      selected: {selectedRole},
-                      onSelectionChanged: (selection) {
-                        ref
-                            .read(selectedRegisterRoleProvider.notifier)
-                            .select(selection.first);
-                      },
-                    ),
-                    const SizedBox(height: 24),
                     FilledButton(
                       key: const ValueKey('register_submit_button'),
-                      onPressed: () => _submit(selectedRole),
-                      child: const Text('Register Account'),
+                      onPressed: _isSubmitting ? null : _submit,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Register Account'),
                     ),
                     const SizedBox(height: 12),
                     TextButton(
@@ -163,22 +160,39 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     );
   }
 
-  void _submit(UserRole role) {
+  Future<void> _submit() async {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    ref
-        .read(customerDisplayNameProvider.notifier)
-        .setName(_nameController.text);
-    ref.read(authProvider.notifier).signIn(role);
-
-    switch (role) {
-      case UserRole.customer:
-        context.go(AppRoutes.home);
-      case UserRole.staff:
-        context.go(AppRoutes.staffDashboard);
-      case UserRole.manager:
-        context.go(AppRoutes.managerDashboard);
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+    try {
+      final role = await ref
+          .read(authProvider.notifier)
+          .registerCustomer(
+            name: _nameController.text,
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+      ref
+          .read(customerDisplayNameProvider.notifier)
+          .setName(_nameController.text);
+      if (mounted) {
+        switch (role) {
+          case UserRole.customer:
+            context.go(AppRoutes.home);
+          case UserRole.staff:
+            context.go(AppRoutes.staffDashboard);
+          case UserRole.manager:
+            context.go(AppRoutes.managerDashboard);
+        }
+      }
+    } on AuthFailure catch (error) {
+      if (mounted) setState(() => _errorMessage = error.message);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 }

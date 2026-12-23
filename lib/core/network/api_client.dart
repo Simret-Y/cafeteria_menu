@@ -3,10 +3,15 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+typedef IdTokenProvider = Future<String?> Function({
+  required bool forceRefresh,
+});
+
 class ApiClient {
   ApiClient({
     this.baseUrl = defaultBaseUrl,
     required this.client,
+    this.idTokenProvider,
     this.requestTimeout = const Duration(seconds: 10),
   });
 
@@ -17,25 +22,48 @@ class ApiClient {
 
   final String baseUrl;
   final http.Client client;
+  final IdTokenProvider? idTokenProvider;
   final Duration requestTimeout;
 
   void close() => client.close();
 
-  Future<Object?> getJson(String path) {
+  Future<Object?> getJson(String path, {bool requiresAuth = false}) {
     return _request(
       path,
-      () => client.get(_buildUri(path), headers: _jsonHeaders),
+      (headers) => client.get(_buildUri(path), headers: headers),
+      requiresAuth: requiresAuth,
     );
   }
 
-  Future<Object?> postJson(String path, Object? body) {
+  Future<Object?> postJson(
+    String path,
+    Object? body, {
+    bool requiresAuth = false,
+  }) {
     return _request(
       path,
-      () => client.post(
+      (headers) => client.post(
         _buildUri(path),
-        headers: _jsonHeaders,
+        headers: headers,
         body: jsonEncode(body),
       ),
+      requiresAuth: requiresAuth,
+    );
+  }
+
+  Future<Object?> patchJson(
+    String path,
+    Object? body, {
+    bool requiresAuth = false,
+  }) {
+    return _request(
+      path,
+      (headers) => client.patch(
+        _buildUri(path),
+        headers: headers,
+        body: jsonEncode(body),
+      ),
+      requiresAuth: requiresAuth,
     );
   }
 
@@ -52,11 +80,13 @@ class ApiClient {
 
   Future<Object?> _request(
     String path,
-    Future<http.Response> Function() send,
-  ) async {
-    late final http.Response response;
+    Future<http.Response> Function(Map<String, String> headers) send, {
+    required bool requiresAuth,
+  }) async {
+    final headers = await _headers(path, requiresAuth: requiresAuth);
+    late http.Response response;
     try {
-      response = await send().timeout(requestTimeout);
+      response = await send(headers).timeout(requestTimeout);
     } on TimeoutException {
       throw ApiException(
         'Request to "$path" timed out.',
@@ -69,11 +99,34 @@ class ApiClient {
       );
     }
 
+    if (response.statusCode == 401 && requiresAuth && idTokenProvider != null) {
+      final refreshedHeaders = await _headers(
+        path,
+        requiresAuth: true,
+        forceRefresh: true,
+      );
+      try {
+        response = await send(refreshedHeaders).timeout(requestTimeout);
+      } on TimeoutException {
+        throw ApiException(
+          'Request to "$path" timed out.',
+          kind: ApiExceptionKind.timeout,
+        );
+      } on http.ClientException catch (error) {
+        throw ApiException(
+          'Network error while requesting "$path": $error',
+          kind: ApiExceptionKind.network,
+        );
+      }
+    }
+
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(
         'Request to "$path" failed with HTTP ${response.statusCode}.',
         statusCode: response.statusCode,
-        kind: ApiExceptionKind.http,
+        kind: response.statusCode == 401
+            ? ApiExceptionKind.authentication
+            : ApiExceptionKind.http,
       );
     }
 
@@ -86,9 +139,57 @@ class ApiClient {
       );
     }
   }
+
+  Future<Map<String, String>> _headers(
+    String path, {
+    required bool requiresAuth,
+    bool forceRefresh = false,
+  }) async {
+    if (!requiresAuth) return _jsonHeaders;
+    final provider = idTokenProvider;
+    if (provider == null) {
+      throw ApiException(
+        'Sign in is required to request "$path".',
+        statusCode: 401,
+        kind: ApiExceptionKind.authentication,
+      );
+    }
+
+    late final String? token;
+    try {
+      token = await provider(forceRefresh: forceRefresh);
+    } on ApiTokenException catch (error) {
+      throw ApiException(
+        error.message,
+        statusCode: 401,
+        kind: ApiExceptionKind.authentication,
+      );
+    }
+    if (token == null || token.isEmpty) {
+      throw ApiException(
+        'Sign in is required to request "$path".',
+        statusCode: 401,
+        kind: ApiExceptionKind.authentication,
+      );
+    }
+    return {..._jsonHeaders, 'Authorization': 'Bearer $token'};
+  }
 }
 
-enum ApiExceptionKind { unknown, network, timeout, http, invalidJson }
+enum ApiExceptionKind {
+  unknown,
+  network,
+  timeout,
+  http,
+  authentication,
+  invalidJson,
+}
+
+class ApiTokenException implements Exception {
+  const ApiTokenException(this.message);
+
+  final String message;
+}
 
 class ApiException implements Exception {
   const ApiException(

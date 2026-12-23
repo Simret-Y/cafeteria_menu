@@ -4,6 +4,14 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 PaymentMethod = Literal["counter", "telebirr", "cbeBirr"]
+OrderStatus = Literal[
+    "pending",
+    "accepted",
+    "preparing",
+    "ready",
+    "completed",
+    "cancelled",
+]
 
 
 class OrderItemRequest(BaseModel):
@@ -17,6 +25,10 @@ class CreateOrderRequest(BaseModel):
     phoneNumber: Optional[str] = None
     pickupNote: Optional[str] = None
     paymentMethod: Optional[PaymentMethod] = None
+
+
+class OrderStatusUpdateRequest(BaseModel):
+    status: OrderStatus
 
 
 class OrderItemResponse(BaseModel):
@@ -36,7 +48,7 @@ class OrderResponse(BaseModel):
     paymentMethod: Optional[PaymentMethod] = None
     items: list[OrderItemResponse]
     totalAmount: float = Field(ge=0)
-    status: str
+    status: OrderStatus
     estimatedWaitMinutes: int = Field(ge=0)
     pickupToken: str
     createdAt: datetime

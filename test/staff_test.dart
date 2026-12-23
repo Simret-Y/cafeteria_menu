@@ -3,54 +3,54 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cafeteria_app/features/orders/domain/entities/order_status.dart';
+import 'package:cafeteria_app/features/cart/domain/entities/checkout_order.dart';
+import 'package:cafeteria_app/features/orders/domain/repositories/order_repository.dart';
 import 'package:cafeteria_app/features/orders/presentation/providers/order_providers.dart';
 import 'package:cafeteria_app/features/staff/presentation/screens/staff_dashboard_screen.dart';
 
+class _EmptyOrderManagementRepository implements OrderManagementRepository {
+  @override
+  Future<List<CheckoutOrder>> getOrders() async => [];
+
+  @override
+  Future<CheckoutOrder> getOrderById(String id) => throw UnimplementedError();
+
+  @override
+  Future<CheckoutOrder> updateStatus(String id, OrderStatus status) =>
+      throw UnimplementedError();
+}
+
 // Minimal router stub so AppBottomNav (which uses GoRouterState) doesn't throw.
 Widget _wrap(Widget child) => ProviderScope(
-      child: MaterialApp(home: child),
-    );
+  overrides: [
+    orderManagementRepositoryProvider.overrideWithValue(
+      _EmptyOrderManagementRepository(),
+    ),
+  ],
+  child: MaterialApp(home: child),
+);
 
 void main() {
   group('StaffDashboardScreen widget tests', () {
-    testWidgets('shows empty-state message when there are no orders',
-        (tester) async {
+    testWidgets('shows empty-state message when there are no orders', (
+      tester,
+    ) async {
       await tester.pumpWidget(_wrap(const StaffDashboardScreen()));
       await tester.pumpAndSettle();
 
       expect(find.text('No orders yet'), findsOneWidget);
     });
 
-    testWidgets('shows order card when an order is tracked', (tester) async {
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-
-      // Add a sample order via the provider.
-      container.read(orderProvider.notifier).updateStatus; // warms up provider
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(home: StaffDashboardScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // No orders added — should show empty state.
-      expect(find.text('No orders yet'), findsOneWidget);
-    });
-
-    testWidgets('ManagerDashboardScreen renders menu management section',
-        (tester) async {
+    testWidgets('ManagerDashboardScreen renders menu management section', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _wrap(
           ProviderScope(
             child: MaterialApp(
               home: Builder(
                 builder: (ctx) {
-                  return const Scaffold(
-                    body: Center(child: Text('Manager')),
-                  );
+                  return const Scaffold(body: Center(child: Text('Manager')));
                 },
               ),
             ),

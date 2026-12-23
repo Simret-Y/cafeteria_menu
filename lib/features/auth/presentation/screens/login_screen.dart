@@ -7,8 +7,7 @@ import '../../../../core/validators/form_validators.dart';
 import '../providers/auth_form_providers.dart';
 import '../providers/auth_providers.dart';
 
-/// Customer, staff, and manager login screen with form validation and
-/// prototype role-selection shortcuts.
+/// Firebase email/password login with role-based navigation.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -20,6 +19,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  bool _isSubmitting = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -30,13 +31,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedRole = ref.watch(selectedLoginRoleProvider);
     final obscurePassword = ref.watch(loginObscurePasswordProvider);
     final theme = Theme.of(context);
-    final compactTonalStyle = FilledButton.styleFrom(
-      minimumSize: const Size(0, 38),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-    );
 
     return Scaffold(
       appBar: AppBar(title: const Text('Login')),
@@ -105,71 +101,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                       ),
                       validator: FormValidators.password,
-                      onFieldSubmitted: (_) => _submitForm(selectedRole),
+                      onFieldSubmitted: (_) => _submitForm(),
                     ),
                     const SizedBox(height: 10),
-                    SegmentedButton<UserRole>(
-                      segments: [
-                        for (final role in UserRole.values)
-                          ButtonSegment<UserRole>(
-                            value: role,
-                            label: Text(userRoleLabel(role)),
-                          ),
-                      ],
-                      selected: {selectedRole},
-                      onSelectionChanged: (selection) {
-                        ref
-                            .read(selectedLoginRoleProvider.notifier)
-                            .select(selection.first);
-                      },
-                    ),
-                    const SizedBox(height: 12),
+                    if (_errorMessage != null) ...[
+                      Text(
+                        _errorMessage!,
+                        style: TextStyle(color: theme.colorScheme.error),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     FilledButton(
                       key: const ValueKey('login_submit_button'),
-                      onPressed: () => _submitForm(selectedRole),
-                      child: const Text('Sign In'),
+                      onPressed: _isSubmitting ? null : _submitForm,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Sign In'),
                     ),
                     const SizedBox(height: 4),
                     TextButton(
                       onPressed: () => context.go(AppRoutes.register),
                       child: const Text("Don't have an account? Register"),
-                    ),
-                    const Divider(height: 16),
-                    Text(
-                      'Prototype Demo Access',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        FilledButton.tonalIcon(
-                          style: compactTonalStyle,
-                          onPressed: () => _demoSignIn(UserRole.customer),
-                          icon: const Icon(Icons.restaurant, size: 18),
-                          label: const Text('Continue as Customer'),
-                        ),
-                        FilledButton.tonalIcon(
-                          style: compactTonalStyle,
-                          onPressed: () => _demoSignIn(UserRole.staff),
-                          icon: const Icon(Icons.badge, size: 18),
-                          label: const Text('Continue as Staff'),
-                        ),
-                        FilledButton.tonalIcon(
-                          style: compactTonalStyle,
-                          onPressed: () => _demoSignIn(UserRole.manager),
-                          icon: const Icon(
-                            Icons.admin_panel_settings,
-                            size: 18,
-                          ),
-                          label: const Text('Continue as Manager'),
-                        ),
-                      ],
                     ),
                   ],
                 ),
@@ -181,21 +138,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  void _submitForm(UserRole role) {
+  Future<void> _submitForm() async {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    ref
-        .read(customerDisplayNameProvider.notifier)
-        .setFromEmail(_emailController.text);
-    ref.read(authProvider.notifier).signIn(role);
-    _navigateForRole(role);
-  }
-
-  void _demoSignIn(UserRole role) {
-    ref.read(customerDisplayNameProvider.notifier).clear();
-    ref.read(authProvider.notifier).signIn(role);
-    _navigateForRole(role);
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+    try {
+      final role = await ref
+          .read(authProvider.notifier)
+          .signInWithEmailPassword(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+      ref
+          .read(customerDisplayNameProvider.notifier)
+          .setFromEmail(_emailController.text);
+      if (mounted) _navigateForRole(role);
+    } on AuthFailure catch (error) {
+      if (mounted) setState(() => _errorMessage = error.message);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   void _navigateForRole(UserRole role) {

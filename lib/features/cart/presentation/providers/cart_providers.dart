@@ -53,8 +53,12 @@ final cartRepositoryProvider = Provider<CartRepository>(
   (ref) => InMemoryCartRepository(),
 );
 
-final orderRepositoryProvider = Provider<OrderRepository>(
+final apiOrderRepositoryProvider = Provider<ApiOrderRepository>(
   (ref) => ApiOrderRepository(ref.watch(apiClientProvider)),
+);
+
+final orderRepositoryProvider = Provider<OrderRepository>(
+  (ref) => ref.watch(apiOrderRepositoryProvider),
 );
 
 /// Manages cart items, quantities, payment selection, and checkout submission.

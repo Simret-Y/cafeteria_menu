@@ -49,10 +49,17 @@ class CustomerHomeScreen extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Sign Out',
-            onPressed: () {
+            onPressed: () async {
               ref.read(customerDisplayNameProvider.notifier).clear();
-              ref.read(authProvider.notifier).signOut();
-              context.go(AppRoutes.login);
+              try {
+                await ref.read(authProvider.notifier).signOut();
+                if (context.mounted) context.go(AppRoutes.login);
+              } on AuthFailure catch (error) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(error.message)));
+                }
+              }
             },
             icon: const Icon(Icons.logout),
           ),

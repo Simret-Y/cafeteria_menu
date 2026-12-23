@@ -1,8 +1,9 @@
-import 'package:cafeteria_app/main.dart';
+import 'package:cafeteria_app/core/router/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:cafeteria_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:cafeteria_app/features/cart/data/repositories/in_memory_cart_repository.dart';
 import 'package:cafeteria_app/features/cart/domain/entities/cart_item.dart';
 import 'package:cafeteria_app/features/cart/domain/entities/checkout_order.dart';
@@ -11,6 +12,8 @@ import 'package:cafeteria_app/features/cart/domain/repositories/order_repository
 import 'package:cafeteria_app/features/cart/presentation/providers/cart_providers.dart';
 import 'package:cafeteria_app/features/menu/data/repositories/in_memory_menu_repository.dart';
 import 'package:cafeteria_app/features/menu/presentation/providers/menu_providers.dart';
+
+import 'helpers/fake_auth.dart';
 
 class _InMemoryTestOrderRepository implements OrderRepository {
   _InMemoryTestOrderRepository(this._cartRepository);
@@ -39,20 +42,32 @@ Future<void> _signInAsCustomer(WidgetTester tester) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        userProfileRepositoryProvider.overrideWithValue(
+          FakeUserProfileRepository('customer'),
+        ),
         menuRepositoryProvider.overrideWithValue(InMemoryMenuRepository()),
         cartRepositoryProvider.overrideWithValue(cartRepository),
         orderRepositoryProvider.overrideWithValue(
           _InMemoryTestOrderRepository(cartRepository),
         ),
       ],
-      child: const CafeteriaApp(),
+      child: MaterialApp.router(routerConfig: createAppRouter()),
     ),
   );
   await tester.pumpAndSettle();
 
-  final customerButton = find.text('Continue as Customer');
-  await tester.ensureVisible(customerButton);
-  await tester.tap(customerButton);
+  await tester.enterText(
+    find.byKey(const ValueKey('login_email_field')),
+    'customer@cafeteria.local',
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey('login_password_field')),
+    'password123',
+  );
+  final submitButton = find.byKey(const ValueKey('login_submit_button'));
+  await tester.ensureVisible(submitButton);
+  await tester.tap(submitButton);
   await tester.pumpAndSettle();
 }
 
@@ -149,7 +164,7 @@ void main() {
         await tester.tap(placeOrderButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Please enter your full name'), findsOneWidget);
+        expect(find.text('Please enter your full name'), findsNothing);
         expect(find.text('Please enter your phone number'), findsOneWidget);
 
         await tester.enterText(

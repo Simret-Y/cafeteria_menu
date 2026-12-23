@@ -80,16 +80,19 @@ This feature aims to help customers discover meals that better match their inter
 | Dart | Application programming language |
 | Riverpod | State management |
 | GoRouter | Application navigation |
-| FastAPI | Planned backend API |
-| Firebase Authentication | Planned user authentication |
-| Cloud Firestore | Planned database |
+| FastAPI | REST API and server-side order/menu operations |
+| Firebase Authentication | User authentication |
+| Cloud Firestore | Backend persistence for users, menu items, and orders |
 | Google Gemini API | AI-powered meal recommendations |
 
-**Note:** Some technologies represent the planned project architecture and may not yet be fully integrated.
+**Note:** Google Gemini recommendations remain planned; the backend and Firebase
+authentication/Firestore integration are implemented.
 
 ## 🏗️ System Architecture
 
-The planned system follows a client-server architecture.
+The system follows a client-server architecture. Flutter uses FastAPI for REST
+business operations, while Firebase Authentication identifies users and
+Firestore stores user, menu, and order data.
 
 ```mermaid
 flowchart TD
@@ -196,23 +199,76 @@ flutter pub get
 
 ## ▶️ Running the Application
 
-Start the FastAPI backend separately from the `backend/` directory:
+### FastAPI backend
+
+The backend requires Python 3.10 or newer. From the repository root, create and
+activate a virtual environment, then install the pinned dependencies:
+
+```powershell
+cd backend
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Configure Firebase Admin in `backend/.env`:
+
+| Variable | Purpose |
+|---|---|
+| `FIREBASE_PROJECT_ID` | Firebase project used by Admin SDK and Firestore |
+| `GOOGLE_APPLICATION_CREDENTIALS` | Path to a service-account JSON file stored outside this repository |
+| `FIRESTORE_EMULATOR_HOST` | Optional Firestore emulator address, for example `127.0.0.1:8080` |
+
+For local development, create a service account with the required Firebase
+Authentication verification and Firestore access, store its JSON outside the
+repository, and set `GOOGLE_APPLICATION_CREDENTIALS` to its path. Application
+Default Credentials can be used instead. Never commit service-account files or
+private keys; `backend/.env` is ignored by Git.
+
+Enable Cloud Firestore for the Firebase project and create/seed the
+`users`, `menuItems`, and `orders` collections. User profiles must have a
+`role` of exactly `customer`, `staff`, or `manager`. Menu documents use the
+canonical fields `name`, `description`, `price`, `imageUrl`, `category`,
+`isAvailable`, and `preparationTime`. Orders are written by FastAPI using
+server-calculated prices and Firestore server timestamps.
+
+Start the API from the `backend/` directory:
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Run the Flutter app in Chrome:
+Swagger UI: <http://127.0.0.1:8000/docs>
+
+### Flutter API URLs
+
+Run these commands from the repository root. Start the backend with
+`--host 0.0.0.0` to allow a physical device on the same network to connect.
+
+Chrome on the development computer:
 
 ```bash
 flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1
 ```
 
-For an Android emulator:
+Android emulator:
 
 ```bash
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
+
+Physical Android/iOS device (replace with the computer's LAN IP):
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://192.168.1.25:8000/api/v1
+```
+
+The computer and device must be on the same network and the host firewall must
+allow inbound connections to port 8000. Firebase client configuration for
+Chrome, Android, and iOS is in `lib/firebase_options.dart`; Firebase Admin
+credentials are separate and must never be embedded in the Flutter app.
 
 To list available devices:
 
@@ -222,17 +278,24 @@ flutter devices
 
 ## 🧪 Testing
 
-Run static code analysis:
+From `backend/`, run backend tests and Python compilation checks:
 
-```bash
-flutter analyze
+```powershell
+python -m unittest discover -s tests -v
+python -m compileall -q app tests
 ```
 
-Run the automated tests:
+From the repository root, resolve Flutter packages and run analysis/tests:
 
 ```bash
-flutter test
+flutter pub get
+flutter analyze --fatal-infos
+flutter test --coverage
 ```
+
+`coverage/lcov.info` contains the Flutter test coverage report. For the backend,
+use `python -m unittest discover -s tests -v` from `backend/`.
+
 
 ## 👥 Development Team
 

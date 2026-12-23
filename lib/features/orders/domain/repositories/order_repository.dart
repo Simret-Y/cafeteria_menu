@@ -1,22 +1,21 @@
-import '../entities/order.dart';
+import '../../../cart/domain/entities/checkout_order.dart';
 import '../entities/order_status.dart';
 
-/// Contract for the order store used by [OrderNotifier].
-///
-/// The in-memory implementation seeds from checkout submissions;
-/// a future Firebase implementation would persist to Firestore.
-abstract interface class OrderRepository {
-  /// Returns all orders, most-recent first.
-  List<Order> getAllOrders();
+/// Server-backed order operations used by customer and staff screens.
+abstract interface class OrderManagementRepository {
+  Future<List<CheckoutOrder>> getOrders();
 
-  /// Returns the order matching [id], or null if not found.
-  Order? getOrderById(String id);
+  Future<CheckoutOrder> getOrderById(String id);
 
-  /// Persists [order] and returns it.
-  Order addOrder(Order order);
+  Future<CheckoutOrder> updateStatus(String id, OrderStatus status);
+}
 
-  /// Updates the [status] of the order identified by [id].
-  ///
-  /// Throws [ArgumentError] if no order with [id] exists.
-  Order updateStatus(String id, OrderStatus status);
+class OrderManagementException implements Exception {
+  const OrderManagementException(this.message, {this.statusCode});
+
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => message;
 }
