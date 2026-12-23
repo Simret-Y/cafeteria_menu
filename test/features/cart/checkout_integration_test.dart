@@ -261,5 +261,119 @@ void main() {
         expect(await cartStorage.loadCart(), hasLength(1));
       },
     );
+
+    testWidgets(
+      'handles HTTP 401 unauthorized and preserves cart',
+      (WidgetTester tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final cartStorage = CartLocalDataSource(preferences: prefs);
+        final orderApi = OrderApiService(
+          baseUrl: testBaseUrl,
+          getAuthToken: () async => 'expired-token',
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({'detail': 'Invalid or expired Firebase ID token'}),
+              401,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            orderApiService: orderApi,
+            cartLocalDataSource: cartStorage,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _goToCheckoutWithOneItem(tester);
+
+        final placeButton = find.byKey(const ValueKey('place_order_button'));
+        await tester.ensureVisible(placeButton);
+        await tester.tap(placeButton);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('checkout_error_banner')),
+          findsOneWidget,
+        );
+        expect(find.text('Order Placed'), findsNothing);
+        expect(await cartStorage.loadCart(), hasLength(1));
+      },
+    );
+
+    testWidgets(
+      'handles HTTP 500 server error and preserves cart',
+      (WidgetTester tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final cartStorage = CartLocalDataSource(preferences: prefs);
+        final orderApi = OrderApiService(
+          baseUrl: testBaseUrl,
+          getAuthToken: () async => 'firebase-token-abc',
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({'detail': 'Internal server error'}),
+              500,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            orderApiService: orderApi,
+            cartLocalDataSource: cartStorage,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _goToCheckoutWithOneItem(tester);
+
+        final placeButton = find.byKey(const ValueKey('place_order_button'));
+        await tester.ensureVisible(placeButton);
+        await tester.tap(placeButton);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('checkout_error_banner')),
+          findsOneWidget,
+        );
+        expect(find.text('Order Placed'), findsNothing);
+        expect(await cartStorage.loadCart(), hasLength(1));
+      },
+    );
+
+    testWidgets(
+      'handles network failure and preserves cart',
+      (WidgetTester tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final cartStorage = CartLocalDataSource(preferences: prefs);
+        final orderApi = OrderApiService(
+          baseUrl: testBaseUrl,
+          getAuthToken: () async => 'firebase-token-abc',
+          client: MockClient(
+            (_) async => throw http.ClientException('Connection refused'),
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            orderApiService: orderApi,
+            cartLocalDataSource: cartStorage,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _goToCheckoutWithOneItem(tester);
+
+        final placeButton = find.byKey(const ValueKey('place_order_button'));
+        await tester.ensureVisible(placeButton);
+        await tester.tap(placeButton);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('checkout_error_banner')),
+          findsOneWidget,
+        );
+        expect(find.text('Order Placed'), findsNothing);
+        expect(await cartStorage.loadCart(), hasLength(1));
+      },
+    );
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cafeteria_app/features/menu/data/datasources/menu_api_service.dart';
+import 'package:cafeteria_app/features/menu/data/datasources/menu_cache_codec.dart';
 import 'package:cafeteria_app/features/menu/data/datasources/menu_cache_data_source.dart';
 import 'package:cafeteria_app/features/menu/domain/entities/menu_item.dart';
 import 'package:cafeteria_app/features/menu/presentation/providers/menu_providers.dart';
@@ -14,6 +15,29 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/test_app.dart';
+
+class _FailingMenuCacheDataSource extends MenuCacheDataSource {
+  _FailingMenuCacheDataSource({
+    this.failLoad = false,
+    this.failSave = false,
+    super.preferences,
+  });
+
+  final bool failLoad;
+  final bool failSave;
+
+  @override
+  Future<CachedMenuSnapshot?> loadMenu() async {
+    if (failLoad) throw Exception('Simulated menu cache read failure');
+    return super.loadMenu();
+  }
+
+  @override
+  Future<void> saveMenu(List<MenuItem> items, {DateTime? savedAt}) async {
+    if (failSave) throw Exception('Simulated menu cache write failure');
+    return super.saveMenu(items, savedAt: savedAt);
+  }
+}
 
 Future<void> _goHome(WidgetTester tester) async {
   await tester.tap(find.text('Continue as Customer'));
@@ -441,6 +465,77 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Cached Chechebsa'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'still renders live API items when menu cache save fails',
+      (WidgetTester tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final failingCache = _FailingMenuCacheDataSource(
+          preferences: prefs,
+          failSave: true,
+        );
+        final menuApi = MenuApiService(
+          baseUrl: testBaseUrl,
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({'items': sampleApiMenuItems}),
+              200,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            menuApiService: menuApi,
+            menuCacheDataSource: failingCache,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continue as Customer'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Chicken Sandwich'), findsOneWidget);
+        expect(find.text('Pasta'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('menu_offline_cache_banner')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'shows API error cleanly when offline and menu cache read fails',
+      (WidgetTester tester) async {
+        final prefs = await SharedPreferences.getInstance();
+        final failingCache = _FailingMenuCacheDataSource(
+          preferences: prefs,
+          failLoad: true,
+        );
+        final offlineApi = MenuApiService(
+          baseUrl: testBaseUrl,
+          client: MockClient(
+            (_) async => throw http.ClientException('Offline'),
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildTestApp(
+            menuApiService: offlineApi,
+            menuCacheDataSource: failingCache,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Continue as Customer'));
+        await tester.pumpAndSettle();
+
+        expect(find.text("Couldn't load menu"), findsOneWidget);
+        expect(find.text('Retry'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('menu_offline_cache_banner')),
+          findsNothing,
+        );
       },
     );
   });
