@@ -11,6 +11,19 @@ class FirestoreMenuRepository {
   CollectionReference<Map<String, dynamic>> get _items =>
       _firestore.collection('menuItems');
 
+  Future<List<MenuItem>> getAllItems() async {
+    final snapshot = await _items.get();
+    return snapshot.docs
+        .map((doc) => MenuItem.fromJson(doc.data(), documentId: doc.id))
+        .toList();
+  }
+
+  Future<MenuItem?> getItemById(String id) async {
+    final doc = await _items.doc(id).get();
+    if (!doc.exists) return null;
+    return MenuItem.fromJson(doc.data()!, documentId: doc.id);
+  }
+
   Stream<List<MenuItem>> watchAvailableItems() {
     return _items.snapshots().map((snapshot) => snapshot.docs
         .map((doc) => MenuItem.fromJson(doc.data(), documentId: doc.id))

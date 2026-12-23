@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cafeteria_app/features/cart/domain/entities/cart_item.dart';
 import 'package:cafeteria_app/features/cart/domain/entities/checkout_order.dart';
+import 'package:cafeteria_app/features/cart/domain/entities/order_line_item.dart';
 import 'package:cafeteria_app/features/menu/domain/entities/menu_item.dart';
 import 'package:cafeteria_app/features/orders/data/repositories/in_memory_order_repository.dart';
 import 'package:cafeteria_app/features/orders/domain/entities/order.dart';
@@ -38,14 +39,26 @@ Order _makeOrder({
 
 CheckoutOrder _makeCheckoutOrder({String orderId = 'ORD-200'}) => CheckoutOrder(
       orderId: orderId,
+      userId: 'user-test',
       customerName: 'Checkout User',
       phoneNumber: '0911000000',
       pickupNote: '',
       paymentMethod: PaymentMethod.counter,
-      items: [CartItem(menuItem: _sampleItem, quantity: 1)],
+      items: const [
+        OrderLineItem(
+          menuItemId: 'test-001',
+          name: 'Test Sandwich',
+          unitPrice: 150,
+          quantity: 1,
+          subtotal: 150,
+        ),
+      ],
       totalPrice: 150,
+      status: 'pending',
       estimatedWaitMinutes: 10,
+      pickupToken: 'pickup-test',
       createdAt: DateTime(2026, 11, 27, 11),
+      updatedAt: DateTime(2026, 11, 27, 11),
     );
 
 // ── InMemoryOrderRepository tests ──────────────────────────────────────────

@@ -1,16 +1,22 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/app_bottom_nav.dart';
+import '../../../menu/data/repositories/firestore_menu_repository.dart';
+import '../../../menu/presentation/providers/menu_providers.dart';
 
 /// Manager Dashboard — shows menu management controls and prototype actions.
 ///
 /// Owned by Yared Gebre (Member 4).
 /// Full CRUD and Firestore sync are deferred to Milestone 2.
-class ManagerDashboardScreen extends StatelessWidget {
+class ManagerDashboardScreen extends ConsumerWidget {
   const ManagerDashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -19,6 +25,16 @@ class ManagerDashboardScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (Firebase.apps.isNotEmpty)
+            ref.watch(firestoreMenuItemsProvider).maybeWhen(
+                  data: (items) => _LiveMenuAvailabilitySection(items: items),
+                  orElse: () => const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('Loading live menu availability...'),
+                    ),
+                  ),
+                ),
           _SectionHeader(title: 'Menu Management', theme: theme),
           const SizedBox(height: 8),
           _ActionTile(
@@ -136,6 +152,53 @@ class _ActionTile extends StatelessWidget {
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
+      ),
+    );
+  }
+}
+
+class _LiveMenuAvailabilitySection extends StatelessWidget {
+  const _LiveMenuAvailabilitySection({required this.items});
+
+  final List<dynamic> items;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('No live menu items found.'),
+        ),
+      );
+    }
+
+    return Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Live Menu Availability',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          for (final item in items)
+            SwitchListTile(
+              title: Text(item.name as String),
+              subtitle: Text('${item.category as String} • ${item.price} ETB'),
+              value: item.isAvailable as bool,
+              onChanged: (value) {
+                unawaited(
+                  FirestoreMenuRepository().updateAvailability(
+                    item.id as String,
+                    value,
+                  ),
+                );
+              },
+            ),
+        ],
       ),
     );
   }
