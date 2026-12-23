@@ -24,7 +24,7 @@ final _sampleItem = MenuItem(
 
 Order _makeOrder({
   String id = 'ORD-001',
-  OrderStatus status = OrderStatus.placed,
+  OrderStatus status = OrderStatus.pending,
 }) =>
     Order(
       id: id,
@@ -109,7 +109,8 @@ void main() {
 
   group('OrderStatus extension', () {
     test('label returns human-readable string for each status', () {
-      expect(OrderStatus.placed.label, 'Order Placed');
+      expect(OrderStatus.pending.label, 'Pending');
+      expect(OrderStatus.accepted.label, 'Accepted');
       expect(OrderStatus.preparing.label, 'Preparing');
       expect(OrderStatus.ready.label, 'Ready for Pickup');
       expect(OrderStatus.completed.label, 'Completed');
@@ -117,17 +118,23 @@ void main() {
     });
 
     test('stepIndex is ascending for active statuses', () {
-      expect(OrderStatus.placed.stepIndex, lessThan(OrderStatus.preparing.stepIndex));
-      expect(OrderStatus.preparing.stepIndex, lessThan(OrderStatus.ready.stepIndex));
-      expect(OrderStatus.ready.stepIndex, lessThan(OrderStatus.completed.stepIndex));
+      expect(OrderStatus.pending.stepIndex,
+          lessThan(OrderStatus.accepted.stepIndex));
+      expect(OrderStatus.accepted.stepIndex,
+          lessThan(OrderStatus.preparing.stepIndex));
+      expect(OrderStatus.preparing.stepIndex,
+          lessThan(OrderStatus.ready.stepIndex));
+      expect(OrderStatus.ready.stepIndex,
+          lessThan(OrderStatus.completed.stepIndex));
     });
 
     test('stepIndex is -1 for cancelled', () {
       expect(OrderStatus.cancelled.stepIndex, -1);
     });
 
-    test('isActive is true for placed, preparing, ready', () {
-      expect(OrderStatus.placed.isActive, isTrue);
+    test('isActive is true for pending, accepted, preparing, ready', () {
+      expect(OrderStatus.pending.isActive, isTrue);
+      expect(OrderStatus.accepted.isActive, isTrue);
       expect(OrderStatus.preparing.isActive, isTrue);
       expect(OrderStatus.ready.isActive, isTrue);
     });
@@ -161,7 +168,7 @@ void main() {
       final orders = container.read(orderProvider);
       expect(orders, hasLength(1));
       expect(orders.first.id, 'ORD-200');
-      expect(orders.first.status, OrderStatus.placed);
+      expect(orders.first.status, OrderStatus.pending);
     });
 
     test('trackFromCheckout is idempotent for the same orderId', () {

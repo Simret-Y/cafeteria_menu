@@ -79,7 +79,7 @@ class MenuDetailsScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(20),
         children: [
           Center(
-            child: MealVisual(imageKey: item.imageUrl, size: 132, iconSize: 64),
+            child: MealVisual(imageKey: item.imageUrl ?? 'meal', size: 132, iconSize: 64),
           ),
           const SizedBox(height: 20),
           Wrap(

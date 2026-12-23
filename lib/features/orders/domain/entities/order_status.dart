@@ -1,13 +1,27 @@
-/// Order lifecycle status for the cafeteria prototype.
+/// API-compatible order lifecycle status.
 ///
-/// Transitions in a linear flow: placed → preparing → ready → completed.
+/// Transitions in a linear flow: pending → accepted → preparing → ready → completed.
 /// The [cancelled] status is a terminal state that may be set by staff.
 enum OrderStatus {
-  placed,
+  pending,
+  accepted,
   preparing,
   ready,
   completed,
   cancelled;
+
+  static OrderStatus fromApi(String? value) {
+    if (value == null) return pending;
+
+    for (final status in values) {
+      if (status.name == value.toLowerCase()) return status;
+    }
+
+    // Backward-compatible Milestone 1 value.
+    if (value.toLowerCase() == 'placed') return pending;
+    if (value.toLowerCase() == 'pickedup') return completed;
+    return pending;
+  }
 }
 
 /// Convenience extension on [OrderStatus].
@@ -15,8 +29,10 @@ extension OrderStatusLabel on OrderStatus {
   /// Human-readable label shown in the UI.
   String get label {
     switch (this) {
-      case OrderStatus.placed:
-        return 'Order Placed';
+      case OrderStatus.pending:
+        return 'Pending';
+      case OrderStatus.accepted:
+        return 'Accepted';
       case OrderStatus.preparing:
         return 'Preparing';
       case OrderStatus.ready:
@@ -32,14 +48,16 @@ extension OrderStatusLabel on OrderStatus {
   /// Returns -1 for [cancelled] since it is not a linear step.
   int get stepIndex {
     switch (this) {
-      case OrderStatus.placed:
+      case OrderStatus.pending:
         return 0;
-      case OrderStatus.preparing:
+      case OrderStatus.accepted:
         return 1;
-      case OrderStatus.ready:
+      case OrderStatus.preparing:
         return 2;
-      case OrderStatus.completed:
+      case OrderStatus.ready:
         return 3;
+      case OrderStatus.completed:
+        return 4;
       case OrderStatus.cancelled:
         return -1;
     }

@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/validators/form_validators.dart';
 import '../providers/auth_form_providers.dart';
 import '../providers/auth_providers.dart';
+import '../../domain/auth_error_mapper.dart';
 
 /// Customer, staff, and manager login screen with form validation and
 /// prototype role-selection shortcuts.
@@ -181,15 +183,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  void _submitForm(UserRole role) {
+  Future<void> _submitForm(UserRole role) async {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    ref
-        .read(customerDisplayNameProvider.notifier)
-        .setFromEmail(_emailController.text);
-    ref.read(authProvider.notifier).signIn(role);
-    _navigateForRole(role);
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        await ref.read(authRepositoryProvider).signIn(
+          _emailController.text,
+          _passwordController.text,
+        );
+      }
+      ref
+          .read(customerDisplayNameProvider.notifier)
+          .setFromEmail(_emailController.text);
+      ref.read(authProvider.notifier).signIn(role);
+      if (mounted) _navigateForRole(role);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(mapAuthError(error))),
+      );
+    }
   }
 
   void _demoSignIn(UserRole role) {
