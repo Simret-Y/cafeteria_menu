@@ -13,8 +13,10 @@ class WaitTimeCalculator {
       (total, item) => total + item.quantity * item.menuItem.prepTimeMinutes,
     );
 
+    if (itemUnits == 0) return 0;
+
     return (preparationUnits + activeOrderUnits * 2).clamp(
-      itemUnits == 0 ? 0 : 5,
+      5,
       60,
     );
   }

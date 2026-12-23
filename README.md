@@ -125,6 +125,8 @@ cafeteria_menu/
 │   ├── main.dart
 │   │
 │   ├── core/
+│   │   ├── network/
+│   │   │   └── api_client.dart
 │   │   ├── router/
 │   │   │   └── app_router.dart
 │   │   ├── theme/
@@ -194,19 +196,64 @@ flutter pub get
 
 ## ▶️ Running the Application
 
-Connect an Android device or start an emulator.
+### Firebase Setup (Customer Authentication & User Profiles)
 
-Run:
+The app is configured for Firebase project `cafeteria-app-9866a` (`lib/firebase_options.dart` and `android/app/google-services.json`, supporting **Web**, **Android**, and **iOS**).
 
-```bash
-flutter run
+Before running live authentication:
+1. Open the [Firebase Console](https://console.firebase.google.com/) and select project **`cafeteria-app-9866a`**.
+2. Go to **Build → Authentication → Sign-in method** and enable **Email/Password**.
+3. Go to **Build → Cloud Firestore** and confirm the database exists (customer profiles are stored at `users/{uid}` with `role: "customer"` by default on registration).
+4. Ensure `android/app/google-services.json` matches Android `applicationId` / `MainActivity` package `com.cafeteria.cafeteria_app`.
+
+### Backend API URLs (Customer Menu & Checkout)
+
+| Platform | Default FastAPI Base URL |
+|---|---|
+| **Chrome / Flutter Web** | `http://127.0.0.1:8000/api/v1` |
+| **Android Emulator** | `http://10.0.2.2:8000/api/v1` |
+
+You can override the URL at run time using `--dart-define=API_BASE_URL=<url>`. Android debug builds allow cleartext HTTP only to `127.0.0.1` and `10.0.2.2` via `android/app/src/debug/res/xml/network_security_config.xml`.
+
+### Startup Instructions
+
+**1. Start the FastAPI backend** (from `backend/`):
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn app.main:app --reload
 ```
 
-To list available devices:
+Swagger docs are available at `http://127.0.0.1:8000/docs`.
+
+**2. Run the Flutter app**:
+
+List available devices:
 
 ```bash
 flutter devices
 ```
+
+Run on **Chrome**:
+
+```bash
+flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1
+```
+
+Run on an **Android emulator**:
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+```
+
+### Customer Verification Checklist
+
+1. **Auth & Roles:** Register a new customer account, verify a `users/{uid}` document is created in Firestore with `role: "customer"`, sign out, sign back in, and restart the app to confirm session restoration.
+2. **Menu & Offline Fallback:** Verify meals load from `GET /api/v1/menu`; stop the backend and refresh to verify cached items appear with the offline banner (parse/4xx errors remain visible).
+3. **Cart Persistence:** Add items, restart the app, and confirm cart contents persist locally via `shared_preferences`. Storage save/load failures display a dismissible warning banner on the Cart screen.
+4. **Checkout:** Submit an order (sends `POST /api/v1/orders` with `Authorization: Bearer <Firebase ID token>`) and confirm the cart clears only on HTTP `201`. On failure (`400`, `401`, `409`, `500`, or network error), confirm the error banner appears and cart items are preserved.
 
 ## 🧪 Testing
 

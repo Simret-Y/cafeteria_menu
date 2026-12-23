@@ -88,3 +88,36 @@ This file documents how each member used AI tools during Milestone 1.
 **How I verified AI output:**
 - Confirmed all stub screens compile and are reachable via go_router by running
   `flutter test test/navigation_test.dart`.
+
+---
+
+# AI Usage — Cafeteria App — Milestone 2
+
+## Member 2 — Meresiet Zekiros (Customer Experience & Persistence)
+
+**AI tools used:** Antigravity (Google DeepMind)
+
+**AI-use level:** Moderate — AI assisted with implementation, refactoring, test scaffolding, read-only branch/PR audits, and documentation drafting. Scope, contracts, branch safety, and review decisions were directed and reviewed by Meresiet.
+
+**AI-assisted work:**
+- **API preparation & error handling:** Drafting FastAPI `http` client services, DTOs, `ApiConfig`, `ApiException` (including HTTP `409`), and debug-only Android cleartext `network_security_config.xml`.
+- **Menu integration & offline caching:** Connecting `MenuApiService` and `MenuCacheDataSource` (`shared_preferences`) into `menu_providers.dart`, `CustomerHomeScreen`, and `MenuDetailsScreen` with loading, error/retry, empty, pull-to-refresh, and offline cache fallback (network, timeout, and `5xx` only).
+- **Cart persistence & checkout:** Integrating `CartLocalDataSource` and `CartStorageCodec` into `cart_providers.dart`, adding persistence failure UI banner on `CartScreen`, connecting `CheckoutScreen` to `OrderApiService` with injectable Firebase Bearer token callback, duplicate-submit guard, and cart preservation on failure.
+- **Firebase Auth & session restoration:** Integrating Firebase login, registration, logout, Firestore user profile/role resolution, error mapping, `MainActivity.kt` package fix, Android `INTERNET` permission, and `authStateChanges()` session restoration.
+- **Automated tests & documentation:** Scaffolding unit/widget tests across menu, cart, checkout, and auth flows; auditing PR #10 and PR #11; drafting customer setup instructions in `README.md`.
+
+**Files created/modified (customer scope):**
+- `lib/core/network/{api_config,api_exception}.dart`, `lib/core/widgets/async_state_views.dart`
+- `lib/features/menu/data/{datasources/menu_api_service,datasources/menu_cache_codec,datasources/menu_cache_data_source,dtos/menu_item_dto}.dart`, `lib/features/menu/presentation/{providers/menu_providers,screens/customer_home_screen,screens/menu_details_screen,widgets/meal_visual}.dart`
+- `lib/features/cart/data/{datasources/cart_local_data_source,datasources/cart_storage_codec,mappers/checkout_order_request_mapper}.dart`, `lib/features/cart/presentation/{providers/cart_providers,screens/cart_screen,screens/checkout_screen}.dart`
+- `lib/features/orders/data/{datasources/order_api_service,dtos/create_order_request_dto,dtos/order_response_dto}.dart`, `lib/features/orders/presentation/providers/order_api_providers.dart`
+- `lib/features/auth/presentation/{providers/auth_providers,providers/auth_ui_state_providers,screens/login_screen,screens/register_screen,utils/auth_error_mapper,utils/user_role_mapper,widgets/auth_error_banner}.dart`
+- `android/app/src/debug/{AndroidManifest.xml,res/xml/network_security_config.xml}`, `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/kotlin/com/cafeteria/cafeteria_app/MainActivity.kt`
+- Tests under `test/core/`, `test/features/auth/`, `test/features/cart/`, `test/features/menu/`, `test/features/orders/`, `test/helpers/test_app.dart`
+- `README.md`, `AI_USAGE.md`
+
+**Manual verification performed & verification tools used:**
+- Reviewed diffs and PR comparisons manually (`git status`, `git diff`, `gh pr view`).
+- Fixed the Checkout → Track Order handoff (`cart_providers.dart`, `checkout_screen.dart`, `checkout_integration_test.dart`) with pre-`await` notifier capture so the confirmed HTTP `201` API order displays immediately on `OrderTrackingScreen`.
+- Ran `flutter pub get`, `flutter analyze --fatal-infos` (`No issues found!`), and `flutter test --reporter expanded` on Flutter `3.47.7` / Dart `3.13.5` (**165/165 tests passed** on `integration/milestone-2`, all using mocks/fakes).
+- **Not yet verified live:** Live Firebase Console Auth/Firestore checks, live FastAPI end-to-end checks (no Python/venv configured locally and `GOOGLE_APPLICATION_CREDENTIALS` unset), real app-restart cart persistence, and `flutter build apk --debug` (Android `cmdline-tools` missing and licenses unaccepted per `flutter doctor`).

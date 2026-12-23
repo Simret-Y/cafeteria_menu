@@ -1,9 +1,11 @@
-import 'package:cafeteria_app/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/test_app.dart';
 
 Future<void> _signInAsCustomer(WidgetTester tester) async {
-  await tester.pumpWidget(const CafeteriaApp());
+  await tester.pumpWidget(buildTestApp());
   await tester.pumpAndSettle();
 
   final customerButton = find.text('Continue as Customer');
@@ -13,8 +15,12 @@ Future<void> _signInAsCustomer(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('Customer menu, details, cart, and checkout flow', () {
-    testWidgets('CustomerHomeScreen displays sample menu items and prices', (
+    testWidgets('CustomerHomeScreen displays API menu items and prices', (
       WidgetTester tester,
     ) async {
       await _signInAsCustomer(tester);
@@ -121,7 +127,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Order Placed'), findsOneWidget);
-        expect(find.textContaining('ORD-'), findsOneWidget);
+        expect(find.text('Order ID: order_123'), findsOneWidget);
+        expect(find.text('Pickup Token: A123'), findsOneWidget);
       },
     );
   });

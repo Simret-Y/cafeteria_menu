@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/app_bottom_nav.dart';
+import '../../../orders/data/repositories/firestore_order_repository.dart';
 import '../../../orders/domain/entities/order_status.dart';
 import '../../../orders/presentation/providers/order_providers.dart';
 
@@ -15,8 +19,12 @@ class StaffDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final orders = ref.watch(orderProvider);
     final theme = Theme.of(context);
+    final fallbackOrders = ref.watch(orderProvider);
+    final firestoreOrders = ref.watch(firestoreOrdersProvider);
+    final orders = Firebase.apps.isEmpty
+        ? fallbackOrders
+        : firestoreOrders.value ?? const [];
 
     return Scaffold(
       appBar: AppBar(
@@ -72,9 +80,18 @@ class StaffDashboardScreen extends ConsumerWidget {
         return _OrderCard(
           order: order,
           onStatusChange: (newStatus) {
-            ref
-                .read(orderProvider.notifier)
-                .updateStatus(order.id as String, newStatus);
+            if (Firebase.apps.isEmpty) {
+              ref
+                  .read(orderProvider.notifier)
+                  .updateStatus(order.id as String, newStatus);
+            } else {
+              unawaited(
+                FirestoreOrderRepository().updateStatus(
+                  order.id as String,
+                  newStatus,
+                ),
+              );
+            }
           },
         );
       },

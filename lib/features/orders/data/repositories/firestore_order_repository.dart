@@ -67,6 +67,19 @@ class FirestoreOrderRepository {
     );
   }
 
+  Future<List<Order>> getAllOrders() async {
+    final snapshot = await _orders
+        .orderBy('createdAt', descending: true)
+        .get();
+    return snapshot.docs.map(_orderFromDocument).toList();
+  }
+
+  Future<Order?> getOrderById(String id) async {
+    final document = await _orders.doc(id).get();
+    if (!document.exists) return null;
+    return _orderFromDocument(document);
+  }
+
   Stream<List<Order>> watchAllOrders() {
     return _orders.snapshots().map((snapshot) {
       final orders = snapshot.docs.map(_orderFromDocument).toList()
