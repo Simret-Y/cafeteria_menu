@@ -14,6 +14,7 @@ class CartScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cart = ref.watch(cartProvider);
+    final persistenceError = ref.watch(cartPersistenceErrorProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -28,8 +29,51 @@ class CartScreen extends ConsumerWidget {
         ],
       ),
       bottomNavigationBar: const AppBottomNav(),
-      body: cart.items.isEmpty
-          ? Center(
+      body: Column(
+        children: [
+          if (persistenceError != null && persistenceError.isNotEmpty)
+            Container(
+              key: const ValueKey('cart_persistence_error_banner'),
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 20,
+                    color: theme.colorScheme.onErrorContainer,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      persistenceError,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Dismiss storage warning',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () =>
+                        ref.read(cartPersistenceErrorProvider.notifier).clear(),
+                    icon: Icon(
+                      Icons.close,
+                      size: 18,
+                      color: theme.colorScheme.onErrorContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: cart.items.isEmpty
+                ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -200,6 +244,9 @@ class CartScreen extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
 }
