@@ -118,5 +118,6 @@ This file documents how each member used AI tools during Milestone 1.
 
 **Manual verification performed & verification tools used:**
 - Reviewed diffs and PR comparisons manually (`git status`, `git diff`, `gh pr view`).
-- Ran `flutter pub get`, `flutter analyze --fatal-infos`, and `flutter test --reporter expanded` on Flutter `3.47.7` / Dart `3.13.5` (all automated tests passed with mocks/fakes; see PR #9 / final test run output).
-- **Not yet verified live:** Live Firebase Console Auth/Firestore checks, live FastAPI end-to-end checks (no Python venv configured locally yet), and `flutter build apk --debug`.
+- Fixed the Checkout → Track Order handoff (`cart_providers.dart`, `checkout_screen.dart`, `checkout_integration_test.dart`) with pre-`await` notifier capture so the confirmed HTTP `201` API order displays immediately on `OrderTrackingScreen`.
+- Ran `flutter pub get`, `flutter analyze --fatal-infos` (`No issues found!`), and `flutter test --reporter expanded` on Flutter `3.47.7` / Dart `3.13.5` (**165/165 tests passed** on `integration/milestone-2`, all using mocks/fakes).
+- **Not yet verified live:** Live Firebase Console Auth/Firestore checks, live FastAPI end-to-end checks (no Python/venv configured locally and `GOOGLE_APPLICATION_CREDENTIALS` unset), real app-restart cart persistence, and `flutter build apk --debug` (Android `cmdline-tools` missing and licenses unaccepted per `flutter doctor`).

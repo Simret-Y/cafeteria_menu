@@ -1,6 +1,7 @@
-// PENDING VERIFICATION: Target Order API contract agreed with Simret.
-// The FastAPI Order API is not yet implemented/verified. Re-verify endpoints,
-// status codes, and response shapes once live.
+// Order API client matching the agreed FastAPI contract (POST /orders,
+// GET /orders, GET /orders/{id}). Covered by unit and widget tests with mocked
+// HTTP responses; live end-to-end verification against a running FastAPI server
+// and verified Firebase ID token is still pending.
 
 import 'dart:async';
 import 'dart:convert';
