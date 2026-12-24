@@ -1,14 +1,49 @@
 import 'package:cafeteria_app/main.dart';
+import 'package:cafeteria_app/features/auth/presentation/providers/auth_providers.dart';
+import 'package:cafeteria_app/features/orders/domain/entities/order.dart';
+import 'package:cafeteria_app/features/orders/domain/entities/order_status.dart';
+import 'package:cafeteria_app/features/orders/domain/repositories/order_repository.dart';
+import 'package:cafeteria_app/features/orders/presentation/providers/order_providers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<void> _signInAsCustomer(WidgetTester tester) async {
-  await tester.pumpWidget(const CafeteriaApp());
-  await tester.pumpAndSettle();
+class _TestAuthNotifier extends AuthNotifier {
+  @override
+  AuthState build() => const AuthState(
+    uid: 'test-customer',
+    email: 'customer@cafeteria.local',
+    role: UserRole.customer,
+  );
+}
 
-  final customerButton = find.text('Continue as Customer');
-  await tester.ensureVisible(customerButton);
-  await tester.tap(customerButton);
+class _TestOrderRepository implements OrderRepository {
+  @override
+  Future<Order> createOrder(Order order) async {
+    return order.copyWith(id: 'ORD-TEST-1001');
+  }
+
+  @override
+  Stream<List<Order>> watchAllOrders() => const Stream.empty();
+
+  @override
+  Stream<Order?> watchOrder(String id) => const Stream.empty();
+
+  @override
+  Future<Order> updateStatus(String id, OrderStatus status) {
+    throw UnimplementedError();
+  }
+}
+
+Future<void> _signInAsCustomer(WidgetTester tester) async {
+  await tester.pumpWidget(
+    CafeteriaApp(
+      overrides: [
+        authProvider.overrideWith(_TestAuthNotifier.new),
+        orderRepositoryProvider.overrideWithValue(_TestOrderRepository()),
+      ],
+    ),
+  );
   await tester.pumpAndSettle();
 }
 
