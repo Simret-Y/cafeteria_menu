@@ -84,7 +84,25 @@ class MenuDetailsScreen extends ConsumerWidget {
             ],
           ),
           data: (item) {
-            if (item == null) {
+            if (item.error != null) {
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  SizedBox(
+                    height: 360,
+                    child: AppErrorView(
+                      title: "Couldn't load meal details",
+                      message: item.error is ApiException
+                          ? (item.error as ApiException).message
+                          : 'Unable to load this meal right now. Please try again.',
+                      onRetry: () =>
+                          ref.invalidate(menuItemDetailProvider(effectiveId)),
+                    ),
+                  ),
+                ],
+              );
+            }
+            if (item.item == null) {
               return ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
@@ -101,7 +119,7 @@ class MenuDetailsScreen extends ConsumerWidget {
                 ],
               );
             }
-            return _MenuDetailsContent(item: item);
+            return _MenuDetailsContent(item: item.item!);
           },
         ),
       ),

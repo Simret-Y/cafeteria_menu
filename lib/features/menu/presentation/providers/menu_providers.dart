@@ -4,21 +4,72 @@
 // Tinsae's menu providers once merged.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'dart:async';
 
-import '../../data/repositories/in_memory_menu_repository.dart';
+import '../../../../core/network/api_exception.dart';
+import '../../data/datasources/menu_api_service.dart';
+import '../../data/datasources/menu_cache_data_source.dart';
 import '../../data/repositories/firestore_menu_repository.dart';
 import '../../domain/entities/menu_item.dart';
 import '../../domain/repositories/menu_repository.dart';
 
-/// Provides the active [MenuRepository] implementation.
-final menuRepositoryProvider = Provider<MenuRepository>(
-  (ref) => InMemoryMenuRepository(),
+final menuApiServiceProvider = Provider<MenuApiService>(
+  (_) => MenuApiService(),
 );
+
+final menuCacheDataSourceProvider = Provider<MenuCacheDataSource>(
+  (_) => MenuCacheDataSource(),
+);
+
+enum MenuCatalogSource { firestore, rest }
+
+final menuCatalogSourceProvider = Provider<MenuCatalogSource>((ref) {
+  return Firebase.apps.isEmpty
+      ? MenuCatalogSource.rest
+      : MenuCatalogSource.firestore;
+});
+
+class _ApiMenuRepository implements MenuRepository {
+  _ApiMenuRepository(this.service);
+  final MenuApiService service;
+
+  @override
+  Future<List<MenuItem>> fetchMenuItems() async =>
+      (await service.fetchMenu()).map((dto) => dto.toDomain()).toList();
+
+  @override
+  Future<void> updateAvailability(String itemId, bool isAvailable) async {
+    throw UnsupportedError(
+      'FastAPI menu availability updates are not exposed by this client.',
+    );
+  }
+}
+
+final menuRepositoryProvider = Provider<MenuRepository>(
+  (ref) => _ApiMenuRepository(ref.watch(menuApiServiceProvider)),
+);
+
+class MenuCatalogState {
+  const MenuCatalogState(
+    this.items, {
+    this.isFromCache = false,
+    this.error,
+  });
+
+  final List<MenuItem> items;
+  final bool isFromCache;
+  final Object? error;
+}
 
 /// All cafeteria menu items from the repository.
 class MenuCatalogNotifier extends Notifier<List<MenuItem>> {
   @override
-  List<MenuItem> build() => ref.read(menuRepositoryProvider).getMenuItems();
+  List<MenuItem> build() {
+    ref.listen<AsyncValue<MenuCatalogState>>(menuCatalogProvider, (_, next) {
+      next.whenData((catalog) => state = catalog.items);
+    });
+    return const [];
+  }
 
   void setAvailability(String itemId, bool isAvailable) {
     state = [
@@ -50,8 +101,96 @@ final menuItemsProvider = NotifierProvider<MenuCatalogNotifier, List<MenuItem>>(
   MenuCatalogNotifier.new,
 );
 
+class MenuCatalogAsyncNotifier extends AsyncNotifier<MenuCatalogState> {
+  StreamSubscription<List<MenuItem>>? _subscription;
+
+  @override
+  Future<MenuCatalogState> build() async {
+    ref.onDispose(() => _subscription?.cancel());
+    if (ref.watch(menuCatalogSourceProvider) == MenuCatalogSource.firestore) {
+      _subscription?.cancel();
+      final stream =
+          ref.read(firestoreMenuRepositoryProvider).watchAllItems();
+      _subscription = stream.listen(
+        (items) {
+          state = AsyncData(MenuCatalogState(List.unmodifiable(items)));
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          state = AsyncError(error, stackTrace);
+        },
+      );
+      final items = await stream.first;
+      final catalog =
+          MenuCatalogState(List.unmodifiable(items));
+      state = AsyncData(catalog);
+      return catalog;
+    }
+    return _loadFromRest();
+  }
+
+  Future<MenuCatalogState> _loadFromRest() async {
+    state = const AsyncLoading();
+    try {
+      final items =
+          await ref.read(menuRepositoryProvider).fetchMenuItems();
+      try {
+        await ref
+            .read(menuCacheDataSourceProvider)
+            .saveMenu(items);
+      } catch (_) {
+        // Live menu data remains valid if cache persistence fails.
+      }
+      final catalog = MenuCatalogState(List.unmodifiable(items));
+      state = AsyncData(catalog);
+      return catalog;
+    } catch (error) {
+      if (error is ApiException &&
+          error.type != ApiErrorType.network &&
+          error.type != ApiErrorType.timeout &&
+          error.type != ApiErrorType.serverError) {
+        final catalog = MenuCatalogState(const [], error: error);
+        state = AsyncData(catalog);
+        return catalog;
+      }
+      try {
+        final cached =
+            await ref.read(menuCacheDataSourceProvider).loadMenu();
+        if (cached != null) {
+          final catalog = MenuCatalogState(
+            List.unmodifiable(cached.items),
+            isFromCache: true,
+          );
+          state = AsyncData(catalog);
+          return catalog;
+        }
+      } catch (_) {}
+      final catalog = MenuCatalogState(const [], error: error);
+      state = AsyncData(catalog);
+      return catalog;
+    }
+  }
+
+  Future<void> refresh() async {
+    if (ref.read(menuCatalogSourceProvider) == MenuCatalogSource.firestore) {
+      ref.invalidate(firestoreMenuRepositoryProvider);
+      ref.invalidateSelf();
+      return;
+    }
+    await _loadFromRest();
+  }
+}
+
+final menuCatalogProvider =
+    AsyncNotifierProvider<MenuCatalogAsyncNotifier, MenuCatalogState>(
+      MenuCatalogAsyncNotifier.new,
+    );
+
 final firestoreMenuRepositoryProvider = Provider<FirestoreMenuRepository>(
   (ref) => FirestoreMenuRepository(),
+);
+
+final managerMenuRepositoryProvider = Provider<MenuRepository>(
+  (ref) => ref.watch(firestoreMenuRepositoryProvider),
 );
 
 final managerMenuItemsProvider = StreamProvider<List<MenuItem>>((ref) {
@@ -67,7 +206,7 @@ class MenuAvailabilityNotifier extends AsyncNotifier<void> {
     state = const AsyncLoading();
     try {
       await ref
-          .read(firestoreMenuRepositoryProvider)
+          .read(managerMenuRepositoryProvider)
           .updateAvailability(itemId, isAvailable);
       ref
           .read(menuItemsProvider.notifier)
@@ -149,13 +288,42 @@ final menuItemByIdProvider = Provider.family<MenuItem?, String>((ref, itemId) {
   return null;
 });
 
+class MenuDetailState {
+  const MenuDetailState({this.item, this.error});
+
+  final MenuItem? item;
+  final Object? error;
+}
+
+final menuItemDetailProvider =
+    FutureProvider.family<MenuDetailState, String>((ref, itemId) async {
+  if (ref.watch(menuCatalogSourceProvider) == MenuCatalogSource.firestore) {
+    final catalog = await ref.watch(menuCatalogProvider.future);
+    for (final item in catalog.items) {
+      if (item.id == itemId) return MenuDetailState(item: item);
+    }
+    return const MenuDetailState();
+  }
+  try {
+    final dto =
+        await ref.read(menuApiServiceProvider).fetchMenuItemById(itemId);
+    return MenuDetailState(item: dto.toDomain());
+  } on ApiException catch (error) {
+    if (error.type == ApiErrorType.notFound) return const MenuDetailState();
+    return MenuDetailState(error: error);
+  }
+});
+
 /// Holds the currently selected menu item ID for [MenuDetailsScreen] without
 /// altering Simret's `AppRoutes.menuDetails` route definition.
 class SelectedMenuItemIdNotifier extends Notifier<String?> {
   @override
   String? build() => null;
 
-  void select(String itemId) => state = itemId;
+  void select(String itemId) {
+    if (state == itemId) return;
+    state = itemId;
+  }
 }
 
 final selectedMenuItemIdProvider =

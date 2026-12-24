@@ -6,4 +6,5 @@ import '../entities/menu_item.dart';
 /// Abstraction for retrieving cafeteria menu items.
 abstract interface class MenuRepository {
   Future<List<MenuItem>> fetchMenuItems();
+  Future<void> updateAvailability(String itemId, bool isAvailable);
 }
