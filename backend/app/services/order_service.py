@@ -98,6 +98,27 @@ def update_order_status(
     status: OrderStatus,
     order_repository: OrderRepository,
 ) -> OrderResponse:
+    current = order_repository.get_order(order_id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    if current.status == status:
+        return current
+
+    allowed = {
+        "pending": {"accepted", "cancelled"},
+        "accepted": {"preparing", "cancelled"},
+        "preparing": {"ready", "cancelled"},
+        "ready": {"completed", "cancelled"},
+        "completed": set(),
+        "cancelled": set(),
+    }
+    if status not in allowed.get(current.status, set()):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Invalid order status transition: {current.status} to {status}",
+        )
+
     order = order_repository.update_status(order_id, status)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
