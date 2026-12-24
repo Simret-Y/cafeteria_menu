@@ -1,11 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/repositories/firestore_user_repository.dart';
 import '../../domain/app_user.dart';
-import '../../domain/repositories/user_repository.dart';
-
-final firestoreUserRepositoryProvider =
-    Provider<UserRepository>((_) => FirestoreUserRepository());
+import 'auth_providers.dart';
 
 final userByIdProvider =
     StreamProvider.family<AppUser?, String>((ref, id) {
