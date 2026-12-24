@@ -46,3 +46,17 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+node_modules
+# Node.js
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Firebase
+.firebase/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
