@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 
 import '../../../cart/domain/entities/cart_item.dart';
+import '../../../cart/domain/entities/checkout_order.dart';
 import '../../../menu/domain/entities/menu_item.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_status.dart';
@@ -14,6 +15,33 @@ class FirestoreOrderRepository implements OrderRepository {
 
   CollectionReference<Map<String, dynamic>> get _orders =>
       _firestore.collection('orders');
+
+  static Map<String, dynamic> checkoutOrderData(CheckoutOrder order) {
+    return {
+      'customerName': order.customerName,
+      'userId': order.userId,
+      'items': [
+        for (final item in order.items)
+          {
+            'menuItemId': item.menuItemId,
+            'name': item.name,
+            'unitPrice': item.unitPrice,
+            'quantity': item.quantity,
+            'subtotal': item.subtotal,
+          },
+      ],
+      'totalAmount': order.totalPrice,
+      'totalPrice': order.totalPrice,
+      'status': order.status,
+      'estimatedWaitMinutes': order.estimatedWaitMinutes,
+      'pickupToken': order.pickupToken,
+      'phoneNumber': order.phoneNumber,
+      'pickupNote': order.pickupNote,
+      'paymentMethod': order.paymentMethod?.name ?? 'counter',
+      'createdAt': order.createdAt.toUtc(),
+      'updatedAt': order.updatedAt.toUtc(),
+    };
+  }
 
   Order _orderFromDocument(DocumentSnapshot<Map<String, dynamic>> document) {
     final data = document.data() ?? const <String, dynamic>{};
@@ -98,9 +126,23 @@ class FirestoreOrderRepository implements OrderRepository {
   @override
   Future<Order> updateStatus(String id, OrderStatus status) async {
     final reference = _orders.doc(id);
-    await reference.update({
-      'status': status.name,
-      'updatedAt': Timestamp.now(),
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(reference);
+      if (!snapshot.exists) {
+        throw ArgumentError('Order "$id" does not exist.');
+      }
+      final current = OrderStatus.fromApi(
+        snapshot.data()?['status'] as String?,
+      );
+      if (current != status && !current.canTransitionTo(status)) {
+        throw StateError(
+          'Invalid order transition: ${current.name} to ${status.name}.',
+        );
+      }
+      transaction.update(reference, {
+        'status': status.name,
+        'updatedAt': Timestamp.now(),
+      });
     });
     final saved = await reference.get();
     return _orderFromDocument(saved);

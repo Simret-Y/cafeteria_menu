@@ -211,6 +211,7 @@ Widget buildTestApp({
     overrides: [
       authProvider.overrideWith(authNotifierFactory ?? FakeAuthNotifier.new),
       menuApiServiceProvider.overrideWithValue(resolvedMenuApi),
+      menuCatalogSourceProvider.overrideWithValue(MenuCatalogSource.rest),
       orderApiServiceProvider.overrideWithValue(resolvedOrderApi),
       authTokenProvider.overrideWithValue(resolvedTokenProvider),
       if (menuCacheDataSource != null)

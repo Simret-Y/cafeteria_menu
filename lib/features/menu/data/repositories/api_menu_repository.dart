@@ -27,6 +27,13 @@ class ApiMenuRepository implements MenuRepository {
     return List.unmodifiable(rawItems.map(_parseMenuItem));
   }
 
+  @override
+  Future<void> updateAvailability(String itemId, bool isAvailable) async {
+    throw UnsupportedError(
+      'FastAPI menu availability updates are not exposed by this client.',
+    );
+  }
+
   MenuItem _parseMenuItem(Object? value) {
     if (value is! Map<String, dynamic>) {
       throw const MenuResponseException('Each menu item must be an object.');

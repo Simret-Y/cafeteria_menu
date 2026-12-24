@@ -207,12 +207,10 @@ class ApiUpdateTests(unittest.TestCase):
         self.order_repository.orders[order.id] = order
 
         for order_status in (
-            "pending",
             "accepted",
             "preparing",
             "ready",
             "completed",
-            "cancelled",
         ):
             with self.subTest(status=order_status):
                 response = self.client.patch(
@@ -243,6 +241,29 @@ class ApiUpdateTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.order_repository.orders["order_test"].status, "pending")
+
+    def test_invalid_order_status_transition_returns_conflict(self) -> None:
+        self.user = CurrentUser(uid="staff_test", role="staff")
+        order = OrderResponse(
+            id="order_test",
+            userId="customer_test",
+            items=[],
+            totalAmount=0,
+            status="pending",
+            estimatedWaitMinutes=0,
+            pickupToken="pickup_test",
+            createdAt=datetime.now(timezone.utc),
+            updatedAt=datetime.now(timezone.utc),
+        )
+        self.order_repository.orders[order.id] = order
+
+        response = self.client.patch(
+            "/api/v1/orders/order_test/status",
+            json={"status": "completed"},
+        )
+
+        self.assertEqual(response.status_code, 409)
         self.assertEqual(self.order_repository.orders["order_test"].status, "pending")
 
     def test_missing_order_status_update_returns_not_found(self) -> None:

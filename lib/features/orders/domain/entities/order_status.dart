@@ -38,4 +38,18 @@ enum OrderStatus {
 
   bool get isActive =>
       this != OrderStatus.completed && this != OrderStatus.cancelled;
+
+  bool canTransitionTo(OrderStatus next) {
+    if (next == cancelled) {
+      return this == pending ||
+          this == accepted ||
+          this == preparing ||
+          this == ready;
+    }
+    if (this == pending) return next == accepted;
+    if (this == accepted) return next == preparing;
+    if (this == preparing) return next == ready;
+    if (this == ready) return next == completed;
+    return false;
+  }
 }

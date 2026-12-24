@@ -223,8 +223,8 @@ return $default(_that.orderId,_that.userId,_that.customerName,_that.phoneNumber,
 /// @nodoc
 
 
-class _CheckoutOrder implements CheckoutOrder {
-  const _CheckoutOrder({required this.orderId, required this.userId, this.customerName, this.phoneNumber, this.pickupNote, this.paymentMethod, required  List<OrderLineItem> items, required this.totalPrice, required this.status, required this.estimatedWaitMinutes, required this.pickupToken, required this.createdAt, required this.updatedAt}): _items = items;
+class _CheckoutOrder extends CheckoutOrder {
+  const _CheckoutOrder({required this.orderId, required this.userId, this.customerName, this.phoneNumber, this.pickupNote, this.paymentMethod, required  List<OrderLineItem> items, required this.totalPrice, required this.status, required this.estimatedWaitMinutes, required this.pickupToken, required this.createdAt, required this.updatedAt}): _items = items,super._();
   
 
 @override final  String orderId;

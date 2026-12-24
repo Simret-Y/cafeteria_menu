@@ -254,18 +254,23 @@ void main() {
           }),
         );
 
+        var selectionScheduled = false;
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               menuApiServiceProvider.overrideWithValue(menuApi),
+              menuCatalogSourceProvider.overrideWithValue(MenuCatalogSource.rest),
             ],
             child: Consumer(
               builder: (context, ref, _) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!selectionScheduled) {
+                  selectionScheduled = true;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
                   ref
                       .read(selectedMenuItemIdProvider.notifier)
                       .select('meal-chicken-sandwich');
-                });
+                  });
+                }
                 return const MaterialApp(home: MenuDetailsScreen());
               },
             ),

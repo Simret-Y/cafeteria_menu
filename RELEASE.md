@@ -20,9 +20,11 @@ First pass completed for **Milestone 2** (23 December 2026). Checked items (`[x]
 - [ ] Restrict Gemini API key strictly to the FastAPI backend once AI recommendations are implemented in Week 14.
 
 ## Quality
-- [x] Static analysis clean: `flutter analyze --fatal-infos` reports **No issues found!**.
-- [x] Automated tests passing: `flutter test --coverage` passes (**166/166** tests) and backend `pytest` passes (**33/33** tests).
-- [x] Line coverage exceeds the 60 % target (without generated files — exact figure recorded in `MILESTONE.md`).
+- [x] Static analysis clean: `flutter analyze --fatal-infos` has completed with **No issues found!** after the PR #8 integration repair.
+- [x] Full Flutter coverage suite passed: **148/148 tests**.
+- [x] Firestore emulator rules suite passed: **10/10 tests** via `npx firebase emulators:exec --only firestore "npm run test:firestore-rules"`.
+- [x] Backend `pytest` suite: **34 tests passed, 16 subtests passed** after installing `backend/requirements.txt` and pytest.
+- [x] Line coverage measured from `coverage/lcov.info`: **73.64%** (2,159 of 2,932 measured lines).
 - [x] Offline fallback verified in tests for menu browsing (`MenuCacheDataSource` via `shared_preferences`) and local cart persistence (`CartLocalDataSource`).
 - [ ] Full manual accessibility audit with TalkBack (Android) and VoiceOver (iOS) on a physical device or emulator (see `ACCESSIBILITY.md`).
 - [ ] Verify layout at 200 % system text scale across all screens.

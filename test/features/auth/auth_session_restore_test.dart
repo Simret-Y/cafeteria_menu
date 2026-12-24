@@ -3,7 +3,6 @@ import 'package:cafeteria_app/features/auth/domain/app_user.dart';
 import 'package:cafeteria_app/features/auth/domain/repositories/user_repository.dart';
 import 'package:cafeteria_app/features/auth/presentation/providers/auth_form_providers.dart';
 import 'package:cafeteria_app/features/auth/presentation/providers/auth_providers.dart';
-import 'package:cafeteria_app/features/auth/presentation/providers/user_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

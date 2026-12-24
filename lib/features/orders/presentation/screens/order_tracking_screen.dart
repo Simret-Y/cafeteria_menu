@@ -71,12 +71,20 @@ class OrderTrackingScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     Chip(
-                      label: Text(order.status.label),
+                      label: Text(order.status.label.toUpperCase()),
                       backgroundColor: theme.colorScheme.primaryContainer,
                     ),
                     const SizedBox(height: 16),
+                    if (order.pickupToken != null &&
+                        order.pickupToken!.trim().isNotEmpty)
+                      Text('Pickup token: ${order.pickupToken!}'),
+                    const SizedBox(height: 8),
                     Text(
-                      'Items',
+                      'Estimated wait: ~${order.estimatedWaitMinutes} minutes',
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Order Items',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -101,10 +109,6 @@ class OrderTrackingScreen extends ConsumerWidget {
                     _DetailRow(
                       label: 'Total',
                       value: MealVisual.formatPrice(order.totalPrice),
-                    ),
-                    _DetailRow(
-                      label: 'Estimated wait',
-                      value: '~${order.estimatedWaitMinutes} minutes',
                     ),
                     _DetailRow(
                       label: 'Placed',

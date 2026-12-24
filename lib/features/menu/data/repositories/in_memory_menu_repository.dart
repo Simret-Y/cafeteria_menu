@@ -83,6 +83,15 @@ class InMemoryMenuRepository implements MenuRepository {
 
   @override
   Future<List<MenuItem>> fetchMenuItems() async => getMenuItems();
+  @override
+  Future<void> updateAvailability(String itemId, bool isAvailable) async {
+    for (var i = 0; i < _sampleItems.length; i++) {
+      if (_sampleItems[i].id == itemId) {
+        // Static prototype data is not mutable; this method is test-only.
+        return;
+      }
+    }
+  }
 
   MenuItem? getMenuItemById(String id) {
     for (final item in _sampleItems) {

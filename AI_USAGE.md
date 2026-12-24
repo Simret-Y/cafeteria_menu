@@ -172,4 +172,43 @@ This file documents how each member used AI tools during Milestone 1.
 
 ## Member 4 — Yared Gebre (Staff & Manager Dashboards)
 
-**AI-use level:** No additional Milestone 2 AI-assisted files authored on `main` beyond Milestone 1 dashboard screens integrated with Firestore providers by the team. *(Update this section before final submission if AI tools are used for QR scanning and Gemini recommendations.)*
+**AI tools used:** GitHub Copilot / Copilot SDK
+
+**AI-use level:** Moderate — used to repair PR #8 integration defects, reconcile staff/manager code with the Milestone 2 architecture, add lifecycle validation, and produce repository-stream tests.
+
+**AI-assisted work:**
+- Repaired undefined M2 provider and authentication APIs for Staff/Manager integration.
+- Connected the Staff dashboard to the shared Firestore order repository and customer order stream.
+- Connected manager availability writes to the shared menu repository abstraction.
+- Added domain, Firestore, and FastAPI order transition validation.
+- Added guarded QR pickup completion for `ready` orders only.
+- Repaired stale staff/order tests and added fake-repository behavior tests.
+
+**Files primarily modified for this repair:**
+- `lib/features/staff/presentation/providers/staff_providers.dart`
+- `lib/features/staff/presentation/screens/staff_dashboard_screen.dart`
+- `lib/features/manager/presentation/screens/manager_dashboard_screen.dart`
+- `lib/features/orders/domain/entities/order_status.dart`
+- `lib/features/orders/data/repositories/firestore_order_repository.dart`
+- `lib/features/orders/data/repositories/in_memory_order_repository.dart`
+- `lib/features/orders/presentation/providers/order_providers.dart`
+- `lib/features/menu/presentation/providers/menu_providers.dart`
+- `lib/features/menu/data/repositories/firestore_menu_repository.dart`
+- `lib/features/menu/domain/repositories/menu_repository.dart`
+- `lib/features/auth/presentation/providers/auth_providers.dart`
+- `lib/features/auth/presentation/screens/login_screen.dart`
+- `lib/features/auth/presentation/screens/register_screen.dart`
+- `lib/features/cart/presentation/providers/cart_providers.dart`
+- `lib/features/qr_scanner/presentation/screens/qr_scanner_screen.dart`
+- `backend/app/services/order_service.py`
+- `backend/tests/test_api_updates.py`
+- `test/staff_test.dart`, `test/order_tracking_test.dart`
+
+**Verification performed:**
+- `flutter analyze --fatal-infos` — No issues found.
+- Targeted Staff/Order tests — passed.
+- Backend `python -m pytest -q tests` — 34 tests and 16 subtests passed.
+- Firestore emulator rules — 10/10 tests passed.
+- Full Flutter `flutter test --coverage` — 148/148 tests passed; LCOV line coverage 73.64%.
+
+All lifecycle and architecture decisions were reviewed and adjusted against the actual repository code; generated UI and test suggestions were not accepted without running the analyzer and tests.

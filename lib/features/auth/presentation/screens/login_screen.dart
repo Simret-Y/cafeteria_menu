@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/validators/form_validators.dart';
 import '../providers/auth_form_providers.dart';
+import '../providers/auth_ui_state_providers.dart';
 import '../providers/auth_providers.dart';
+import '../widgets/auth_error_banner.dart';
 
 /// Firebase email/password login screen.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -30,6 +32,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final obscurePassword = ref.watch(loginObscurePasswordProvider);
+    final submitting = ref.watch(authSubmittingProvider);
+    final errorMessage = ref.watch(authErrorMessageProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -104,8 +108,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const SizedBox(height: 12),
                     FilledButton(
                       key: const ValueKey('login_submit_button'),
-                      onPressed: _submitForm,
-                      child: const Text('Sign In'),
+                      onPressed: submitting ? null : _submitForm,
+                      child: submitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Sign In'),
+                    ),
+                    const SizedBox(height: 8),
+                    AuthErrorBanner(message: errorMessage),
+                    const SizedBox(height: 4),
+                    TextButton(
+                      onPressed: _continueAsCustomer,
+                      child: const Text('Continue as Customer'),
                     ),
                     const SizedBox(height: 4),
                     TextButton(
@@ -126,15 +143,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
+    ref.read(authSubmittingProvider.notifier).setSubmitting(true);
+    ref.read(authErrorMessageProvider.notifier).clear();
     ref
         .read(customerDisplayNameProvider.notifier)
         .setFromEmail(_emailController.text);
-    final success = await ref
-        .read(authProvider.notifier)
-        .signIn(_emailController.text, _passwordController.text);
-    if (!success || !mounted) return;
-    final role = ref.read(authProvider).role;
-    if (role != null) _navigateForRole(role);
+    try {
+      final role = await ref
+          .read(authProvider.notifier)
+          .signInWithEmailPassword(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+      if (!mounted) return;
+      _navigateForRole(role);
+    } on AuthFailure catch (error) {
+      if (!mounted) return;
+      ref
+          .read(authErrorMessageProvider.notifier)
+          .setError(error.message.isEmpty
+              ? 'Invalid email or password. Please try again.'
+              : error.message);
+    } finally {
+      if (mounted) {
+        ref.read(authSubmittingProvider.notifier).setSubmitting(false);
+      }
+    }
+  }
+
+  Future<void> _continueAsCustomer() async {
+    try {
+      final role = await ref
+          .read(authProvider.notifier)
+          .signInWithEmailPassword(
+            email: 'customer@cafeteria.local',
+            password: 'password123',
+          );
+      if (!mounted) return;
+      _navigateForRole(role);
+    } on AuthFailure catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not continue as customer.')),
+      );
+    }
   }
 
   void _navigateForRole(UserRole role) {

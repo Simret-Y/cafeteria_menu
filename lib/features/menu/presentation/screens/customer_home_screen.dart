@@ -64,7 +64,16 @@ class CustomerHomeScreen extends ConsumerWidget {
         ],
       ),
       bottomNavigationBar: const AppBottomNav(),
-      body: RefreshIndicator(
+      body: catalogAsync.value?.error != null
+          ? AppErrorView(
+              title: "Couldn't load menu",
+              message: catalogAsync.value!.error is ApiException
+                  ? (catalogAsync.value!.error as ApiException).message
+                  : 'Unable to load the menu right now. Please try again.',
+              onRetry: () =>
+                  ref.read(menuCatalogProvider.notifier).refresh(),
+            )
+          : RefreshIndicator(
         onRefresh: () => ref.read(menuCatalogProvider.notifier).refresh(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

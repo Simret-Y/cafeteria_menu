@@ -151,12 +151,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     ref
         .read(customerDisplayNameProvider.notifier)
         .setName(_nameController.text);
-    final success = await ref.read(authProvider.notifier).register(
-          _nameController.text,
-          _emailController.text,
-          _passwordController.text,
-        );
-    if (!success || !mounted) return;
-    context.go(AppRoutes.home);
+    try {
+      await ref.read(authProvider.notifier).registerWithEmailPassword(
+            name: _nameController.text,
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+      if (!mounted) return;
+      context.go(AppRoutes.home);
+    } on AuthFailure catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Registration could not be completed.')),
+      );
+    }
   }
 }
