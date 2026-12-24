@@ -49,32 +49,6 @@ final customerDisplayNameProvider =
       CustomerDisplayNameNotifier.new,
     );
 
-/// Selected role in the Login form UI.
-class SelectedLoginRoleNotifier extends Notifier<UserRole> {
-  @override
-  UserRole build() => UserRole.customer;
-
-  void select(UserRole role) => state = role;
-}
-
-final selectedLoginRoleProvider =
-    NotifierProvider<SelectedLoginRoleNotifier, UserRole>(
-      SelectedLoginRoleNotifier.new,
-    );
-
-/// Selected role in the Registration form UI.
-class SelectedRegisterRoleNotifier extends Notifier<UserRole> {
-  @override
-  UserRole build() => UserRole.customer;
-
-  void select(UserRole role) => state = role;
-}
-
-final selectedRegisterRoleProvider =
-    NotifierProvider<SelectedRegisterRoleNotifier, UserRole>(
-      SelectedRegisterRoleNotifier.new,
-    );
-
 /// Password visibility toggle for the Login form UI.
 class LoginObscurePasswordNotifier extends Notifier<bool> {
   @override
