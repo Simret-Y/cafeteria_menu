@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
@@ -22,11 +23,13 @@ Future<void> main() async {
 }
 
 class CafeteriaApp extends StatelessWidget {
-  const CafeteriaApp({super.key});
+  const CafeteriaApp({super.key, this.overrides = const []});
+
+  final List<Override> overrides;
 
   @override
   Widget build(BuildContext context) {
-    return const ProviderScope(child: _RoutedApp());
+    return ProviderScope(overrides: overrides, child: const _RoutedApp());
   }
 }
 
