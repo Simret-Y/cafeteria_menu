@@ -18,17 +18,17 @@ abstract class CartItem with _$CartItem {
   double get lineTotal => menuItem.price * quantity;
 
   Map<String, dynamic> toJson() => {
-        'menuItemId': menuItem.id,
-        'quantity': quantity,
-        'menuItem': {
-          'id': menuItem.id,
-          'name': menuItem.name,
-          'description': menuItem.description,
-          'price': menuItem.price,
-          'imageUrl': menuItem.imageUrl,
-          'category': menuItem.category,
-          'isAvailable': menuItem.isAvailable,
-          'preparationTime': menuItem.prepTimeMinutes,
-        },
-      };
+    'menuItemId': menuItem.id,
+    'quantity': quantity,
+    'menuItem': {
+      'id': menuItem.id,
+      'name': menuItem.name,
+      'description': menuItem.description,
+      'price': menuItem.price,
+      'imageUrl': menuItem.imageUrl,
+      'category': menuItem.category,
+      'isAvailable': menuItem.isAvailable,
+      'preparationTime': menuItem.prepTimeMinutes,
+    },
+  };
 }

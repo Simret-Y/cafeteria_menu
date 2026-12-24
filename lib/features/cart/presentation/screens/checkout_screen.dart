@@ -1,24 +1,16 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/network/api_exception.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/validators/form_validators.dart';
 import '../../../auth/presentation/providers/auth_form_providers.dart';
 import '../../../menu/presentation/widgets/meal_visual.dart';
-import '../../../orders/data/dtos/order_response_dto.dart';
-import '../../../orders/presentation/providers/order_api_providers.dart';
-import '../../../orders/presentation/providers/order_providers.dart'
-    show firestoreOrderRepositoryProvider, orderProvider;
-import '../../data/mappers/checkout_order_request_mapper.dart';
 import '../../domain/entities/checkout_order.dart';
-import '../../domain/entities/order_line_item.dart';
 import '../providers/cart_providers.dart';
 
 /// Checkout screen with customer pickup validation, payment selection, and
-/// FastAPI order submission via [OrderApiService].
+/// prototype order submission.
 class CheckoutScreen extends ConsumerStatefulWidget {
   const CheckoutScreen({super.key});
 
@@ -31,6 +23,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   late final TextEditingController _nameController;
   final _phoneController = TextEditingController();
   final _noteController = TextEditingController();
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -50,8 +43,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final cart = ref.watch(cartProvider);
-    final isSubmitting = ref.watch(isSubmittingOrderProvider);
-    final checkoutError = ref.watch(checkoutErrorProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -89,39 +80,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (checkoutError != null && checkoutError.isNotEmpty) ...[
-                      Container(
-                        key: const ValueKey('checkout_error_banner'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.error_outline,
-                              size: 20,
-                              color: theme.colorScheme.onErrorContainer,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                checkoutError,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onErrorContainer,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
                     Text(
                       'Pickup Details',
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -132,7 +90,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     TextFormField(
                       key: const ValueKey('checkout_name_field'),
                       controller: _nameController,
-                      enabled: !isSubmitting,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
                         labelText: 'Customer Name',
@@ -144,7 +101,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     TextFormField(
                       key: const ValueKey('checkout_phone_field'),
                       controller: _phoneController,
-                      enabled: !isSubmitting,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
@@ -158,7 +114,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     TextFormField(
                       key: const ValueKey('checkout_note_field'),
                       controller: _noteController,
-                      enabled: !isSubmitting,
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'Pickup Note (Optional)',
@@ -177,7 +132,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     RadioGroup<PaymentMethod>(
                       groupValue: cart.selectedPaymentMethod,
                       onChanged: (value) {
-                        if (value != null && !isSubmitting) {
+                        if (value != null) {
                           ref
                               .read(cartProvider.notifier)
                               .selectPaymentMethod(value);
@@ -262,21 +217,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     const SizedBox(height: 20),
                     FilledButton(
                       key: const ValueKey('place_order_button'),
-                      onPressed: isSubmitting ? null : _placeOrder,
-                      child: isSubmitting
-                          ? const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                                SizedBox(width: 10),
-                                Text('Placing Order...'),
-                              ],
+                      onPressed: _isSubmitting ? null : _placeOrder,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Text('Place Order'),
                     ),
@@ -288,52 +234,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Future<void> _placeOrder() async {
-    if (ref.read(isSubmittingOrderProvider)) return;
-
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    final cart = ref.read(cartProvider);
-    ref.read(checkoutErrorProvider.notifier).clear();
-    ref.read(isSubmittingOrderProvider.notifier).setSubmitting(true);
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
 
     try {
-      final requestDto = CheckoutOrderRequestMapper.toRequestDto(
-        items: cart.items,
-        customerName: _nameController.text,
-        phoneNumber: _phoneController.text,
-        pickupNote: _noteController.text,
-        paymentMethod: cart.selectedPaymentMethod,
-      );
-
-      final orderNotifier = ref.read(orderProvider.notifier);
-      final cartNotifier = ref.read(cartProvider.notifier);
-      final firestoreOrderRepo = Firebase.apps.isEmpty
-          ? null
-          : ref.read(firestoreOrderRepositoryProvider);
-
       final order = await ref
-          .read(orderApiServiceProvider)
-          .createOrder(requestDto);
-
-      // Save the confirmed API order and clear the cart ONLY after HTTP 201.
-      final checkoutOrder = _toCheckoutOrder(order);
-      orderNotifier.trackFromCheckout(checkoutOrder);
-      await cartNotifier.recordPlacedOrderAndClearCart(checkoutOrder);
-      if (firestoreOrderRepo != null) {
-        try {
-          await firestoreOrderRepo.saveCheckoutOrder(checkoutOrder);
-        } catch (_) {
-          if (mounted) {
-            ref.read(checkoutErrorProvider.notifier).setError(
-                  'Order was placed, but live tracking could not sync. '
-                  'Check your connection or contact staff.',
-                );
-          }
-        }
-      }
+          .read(cartProvider.notifier)
+          .submitOrder(
+            customerName: _nameController.text,
+            phoneNumber: _phoneController.text,
+            pickupNote: _noteController.text,
+          );
 
       if (!mounted) return;
+      setState(() => _isSubmitting = false);
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
@@ -345,11 +262,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             children: [
               Text('Order ID: ${order.id}'),
               const SizedBox(height: 6),
-              Text('Pickup Token: ${order.pickupToken}'),
-              const SizedBox(height: 6),
-              Text('Status: ${order.status}'),
-              const SizedBox(height: 6),
-              Text('Total: ${MealVisual.formatPrice(order.totalAmount)}'),
+              Text('Total: ${MealVisual.formatPrice(order.totalPrice)}'),
               const SizedBox(height: 6),
               Text('Estimated Wait: ~${order.estimatedWaitMinutes} minutes'),
             ],
@@ -365,72 +278,25 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             FilledButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop();
-                context.go(AppRoutes.orderTracking);
+                final uri = Uri(
+                  path: AppRoutes.orderTracking,
+                  queryParameters: {'orderId': order.id},
+                );
+                context.go(uri.toString());
               },
               child: const Text('Track Order'),
             ),
           ],
         ),
       );
-    } on ApiException catch (e) {
-      _handleCheckoutFailure(e.message);
-    } on StateError catch (e) {
-      _handleCheckoutFailure(e.message);
-    } catch (_) {
-      _handleCheckoutFailure(
-        'Could not place your order right now. Your cart has been saved.',
-      );
-    } finally {
-      if (mounted) {
-        ref.read(isSubmittingOrderProvider.notifier).setSubmitting(false);
-      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      final message = error is StateError
+          ? error.message
+          : 'Unable to place your order. Please try again.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
-  }
-
-  void _handleCheckoutFailure(String message) {
-    if (!mounted) return;
-    ref.read(checkoutErrorProvider.notifier).setError(message);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  CheckoutOrder _toCheckoutOrder(OrderResponseDto order) {
-    PaymentMethod? parsedPaymentMethod;
-    final rawPayment = order.paymentMethod;
-    if (rawPayment != null && rawPayment.isNotEmpty) {
-      for (final method in PaymentMethod.values) {
-        if (method.name == rawPayment) {
-          parsedPaymentMethod = method;
-          break;
-        }
-      }
-    }
-
-    return CheckoutOrder(
-      orderId: order.id,
-      userId: order.userId,
-      customerName: order.customerName,
-      phoneNumber: order.phoneNumber,
-      pickupNote: order.pickupNote,
-      paymentMethod: parsedPaymentMethod,
-      items: List.unmodifiable(
-        order.items.map(
-          (item) => OrderLineItem(
-            menuItemId: item.menuItemId,
-            name: item.name,
-            unitPrice: item.unitPrice,
-            quantity: item.quantity,
-            subtotal: item.subtotal,
-          ),
-        ),
-      ),
-      totalPrice: order.totalAmount,
-      status: order.status,
-      estimatedWaitMinutes: order.estimatedWaitMinutes,
-      pickupToken: order.pickupToken,
-      createdAt: order.createdAt,
-      updatedAt: order.updatedAt,
-    );
   }
 }

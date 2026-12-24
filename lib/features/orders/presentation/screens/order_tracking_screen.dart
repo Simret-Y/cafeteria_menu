@@ -2,108 +2,140 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/app_bottom_nav.dart';
-import '../../../../core/widgets/placeholder_screen.dart';
-import '../../../cart/presentation/providers/cart_providers.dart';
 import '../../../menu/presentation/widgets/meal_visual.dart';
 import '../providers/order_providers.dart';
-import '../../domain/entities/order_status.dart';
 
-/// Placeholder order tracking screen.
-///
-/// Owned by Meresiet (customer-facing UI). Replace with the real
-/// Order Tracking screen when ready — keep the file path and class name.
 class OrderTrackingScreen extends ConsumerWidget {
-  const OrderTrackingScreen({super.key});
+  const OrderTrackingScreen({super.key, this.orderId});
+
+  final String? orderId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final order = ref.watch(
-      cartProvider.select((state) => state.lastPlacedOrder),
-    );
-    if (order == null) {
-      return const Scaffold(
-        bottomNavigationBar: AppBottomNav(),
-        body: PlaceholderScreen(
-          title: 'Order Tracking',
-          icon: Icons.track_changes,
-          owner: 'Meresiet',
+    final theme = Theme.of(context);
+
+    if (orderId == null || orderId!.trim().isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Order Tracking')),
+        bottomNavigationBar: const AppBottomNav(),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'No order ID was provided. Place an order to track it.',
+            ),
+          ),
         ),
       );
     }
 
-    final liveOrder = ref.watch(firestoreOrderByIdProvider(order.orderId));
-    final currentStatus = liveOrder.value?.status.label ?? order.status;
-    final theme = Theme.of(context);
+    final orderAsync = ref.watch(orderByIdProvider(orderId!));
     return Scaffold(
       appBar: AppBar(title: const Text('Order Tracking')),
       bottomNavigationBar: const AppBottomNav(),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Order ${order.orderId}',
-                    style: theme.textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  Chip(
-                    avatar: const Icon(Icons.receipt_long_outlined, size: 18),
-                    label: Text(currentStatus.toUpperCase()),
-                  ),
-                  const SizedBox(height: 8),
-                  Text('Pickup token: ${order.pickupToken}'),
-                  Text(
-                    'Estimated wait: ~${order.estimatedWaitMinutes} minutes',
-                  ),
-                  Text('Placed: ${order.createdAt.toLocal()}'),
-                ],
-              ),
+      body: orderAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, stackTrace) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Unable to load this order. Please try again.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
             ),
           ),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Order Items', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 8),
-                  for (final item in order.items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text('${item.name} x${item.quantity}'),
-                          ),
-                          Text(MealVisual.formatPrice(item.subtotal)),
-                        ],
+        ),
+        data: (order) {
+          if (order == null) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('This order could not be found.'),
+              ),
+            );
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Order ${order.id}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  const Divider(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Total', style: theme.textTheme.titleMedium),
-                      Text(
-                        MealVisual.formatPrice(order.totalPrice),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.bold,
+                    const SizedBox(height: 12),
+                    Chip(
+                      label: Text(order.status.label),
+                      backgroundColor: theme.colorScheme.primaryContainer,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Items',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final item in order.items)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${item.menuItem.name} x${item.quantity}',
+                              ),
+                            ),
+                            Text(MealVisual.formatPrice(item.lineTotal)),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                    const Divider(height: 24),
+                    _DetailRow(
+                      label: 'Total',
+                      value: MealVisual.formatPrice(order.totalPrice),
+                    ),
+                    _DetailRow(
+                      label: 'Estimated wait',
+                      value: '~${order.estimatedWaitMinutes} minutes',
+                    ),
+                    _DetailRow(
+                      label: 'Placed',
+                      value: order.createdAt.toLocal().toString(),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label),
+          Flexible(child: Text(value, textAlign: TextAlign.right)),
         ],
       ),
     );

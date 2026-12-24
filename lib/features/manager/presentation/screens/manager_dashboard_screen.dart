@@ -1,204 +1,194 @@
-import 'dart:async';
-
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/widgets/app_bottom_nav.dart';
-import '../../../menu/data/repositories/firestore_menu_repository.dart';
+import '../../../menu/domain/entities/menu_item.dart';
 import '../../../menu/presentation/providers/menu_providers.dart';
+import '../../../menu/presentation/widgets/meal_visual.dart';
 
-/// Manager Dashboard — shows menu management controls and prototype actions.
-///
-/// Owned by Yared Gebre (Member 4).
-/// Full CRUD and Firestore sync are deferred to Milestone 2.
 class ManagerDashboardScreen extends ConsumerWidget {
   const ManagerDashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final menu = ref.watch(managerMenuItemsProvider);
+    final availabilityUpdate = ref.watch(menuAvailabilityUpdateProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Manager Dashboard')),
       bottomNavigationBar: const AppBottomNav(),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (Firebase.apps.isNotEmpty)
-            ref.watch(firestoreMenuItemsProvider).maybeWhen(
-                  data: (items) => _LiveMenuAvailabilitySection(items: items),
-                  orElse: () => const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('Loading live menu availability...'),
-                    ),
-                  ),
-                ),
-          _SectionHeader(title: 'Menu Management', theme: theme),
-          const SizedBox(height: 8),
-          _ActionTile(
-            icon: Icons.add_circle_outline,
-            title: 'Add Menu Item',
-            subtitle: 'Create a new cafeteria item (Milestone 2)',
-            onTap: () => _showPrototypeSnackbar(context, 'Add Menu Item'),
+      body: menu.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Could not load menu items.\n$error',
+              textAlign: TextAlign.center,
+            ),
           ),
-          _ActionTile(
-            icon: Icons.edit_outlined,
-            title: 'Edit Menu Item',
-            subtitle: 'Update name, price, or availability (Milestone 2)',
-            onTap: () => _showPrototypeSnackbar(context, 'Edit Menu Item'),
-          ),
-          _ActionTile(
-            icon: Icons.delete_outline,
-            title: 'Remove Menu Item',
-            subtitle: 'Delete an item from the menu (Milestone 2)',
-            onTap: () => _showPrototypeSnackbar(context, 'Remove Menu Item'),
-          ),
-          const SizedBox(height: 20),
-          _SectionHeader(title: 'Reports', theme: theme),
-          const SizedBox(height: 8),
-          _ActionTile(
-            icon: Icons.bar_chart,
-            title: 'Daily Orders Summary',
-            subtitle: 'View order counts and revenue (Milestone 2)',
-            onTap: () =>
-                _showPrototypeSnackbar(context, 'Daily Orders Summary'),
-          ),
-          _ActionTile(
-            icon: Icons.people_outline,
-            title: 'Staff Activity',
-            subtitle: 'Monitor staff order handling (Milestone 2)',
-            onTap: () => _showPrototypeSnackbar(context, 'Staff Activity'),
-          ),
-          const SizedBox(height: 20),
-          Card(
-            color: theme.colorScheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
+        ),
+        data: (items) {
+          final availableCount =
+              items.where((item) => item.isAvailable).length;
+
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
                 children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: theme.colorScheme.onPrimaryContainer,
+                  Expanded(
+                    child: _MetricCard(
+                      label: 'Menu Items',
+                      value: '${items.length}',
+                      icon: Icons.restaurant_menu,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      'Full menu CRUD and reporting are planned for Milestone 2 '
-                      'with Firebase Firestore integration.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onPrimaryContainer,
-                      ),
+                    child: _MetricCard(
+                      label: 'Available',
+                      value: '$availableCount',
+                      icon: Icons.check_circle_outline,
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showPrototypeSnackbar(BuildContext context, String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$feature: available in Milestone 2'),
-        duration: const Duration(seconds: 2),
+              const SizedBox(height: 16),
+              if (availabilityUpdate.hasError)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Card(
+                    color: theme.colorScheme.errorContainer,
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text(
+                        'The availability update could not be saved.',
+                      ),
+                    ),
+                  ),
+                ),
+              if (items.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Text(
+                      'No menu items',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              else
+                for (final item in items) ...[
+                  _ManagerItemCard(
+                    item: item,
+                    updating: availabilityUpdate.isLoading,
+                    onAvailabilityChanged: (value) async {
+                      await ref
+                          .read(menuAvailabilityUpdateProvider.notifier)
+                          .updateAvailability(item.id, value);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.theme});
-  final String title;
-  final ThemeData theme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: theme.textTheme.titleSmall?.copyWith(
-        color: theme.colorScheme.primary,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 0.5,
-      ),
-    );
-  }
-}
-
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.label,
+    required this.value,
     required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
   });
 
+  final String label;
+  final String value;
   final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: theme.colorScheme.primary),
+            const SizedBox(height: 8),
+            Text(value, style: theme.textTheme.headlineSmall),
+            Text(label, style: theme.textTheme.bodySmall),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _LiveMenuAvailabilitySection extends StatelessWidget {
-  const _LiveMenuAvailabilitySection({required this.items});
+class _ManagerItemCard extends StatelessWidget {
+  const _ManagerItemCard({
+    required this.item,
+    required this.updating,
+    required this.onAvailabilityChanged,
+  });
 
-  final List<dynamic> items;
+  final MenuItem item;
+  final bool updating;
+  final ValueChanged<bool> onAvailabilityChanged;
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) {
-      return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Text('No live menu items found.'),
-        ),
-      );
-    }
-
+    final theme = Theme.of(context);
     return Card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'Live Menu Availability',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-          for (final item in items)
-            SwitchListTile(
-              title: Text(item.name as String),
-              subtitle: Text('${item.category as String} • ${item.price} ETB'),
-              value: item.isAvailable as bool,
-              onChanged: (value) {
-                unawaited(
-                  FirestoreMenuRepository().updateAvailability(
-                    item.id as String,
-                    value,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MealVisual(imageKey: item.imageUrl),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                );
-              },
+                  Text(
+                    item.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  Text(
+                    MealVisual.formatPrice(item.price),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Text(item.isAvailable ? 'Available' : 'Unavailable'),
+                      const Spacer(),
+                      Switch(
+                        value: item.isAvailable,
+                        onChanged: updating ? null : onAvailabilityChanged,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -1,120 +1,152 @@
-import 'dart:async';
-
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/app_router.dart';
 import '../../../../core/widgets/app_bottom_nav.dart';
-import '../../../orders/data/repositories/firestore_order_repository.dart';
+import '../../../orders/domain/entities/order.dart';
 import '../../../orders/domain/entities/order_status.dart';
-import '../../../orders/presentation/providers/order_providers.dart';
+import '../providers/staff_providers.dart';
 
-/// Staff Dashboard — displays incoming orders and allows prototype
-/// status updates (placed → preparing → ready → completed).
-///
-/// Owned by Yared Gebre (Member 4).
-/// Real-time Firestore sync is deferred to Milestone 2.
 class StaffDashboardScreen extends ConsumerWidget {
   const StaffDashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final orders = ref.watch(incomingOrdersProvider);
+    final statusUpdate = ref.watch(staffOrderStatusUpdateProvider);
     final theme = Theme.of(context);
-    final fallbackOrders = ref.watch(orderProvider);
-    final firestoreOrders = ref.watch(firestoreOrdersProvider);
-    final orders = Firebase.apps.isEmpty
-        ? fallbackOrders
-        : firestoreOrders.value ?? const [];
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Staff Dashboard'),
-      ),
-      bottomNavigationBar: const AppBottomNav(),
-      body: orders.isEmpty
-          ? _buildEmpty(theme)
-          : _buildOrderList(context, ref, orders, theme),
-    );
-  }
-
-  // ── Empty state ──────────────────────────────────────────────────────────
-
-  Widget _buildEmpty(ThemeData theme) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.inbox_outlined,
-            size: 72,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: 16),
-          Text('No orders yet', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(
-            'New customer orders will appear here.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+        actions: [
+          IconButton(
+            tooltip: 'Scan Pickup QR',
+            onPressed: () => context.go(AppRoutes.qrScanner),
+            icon: const Icon(Icons.qr_code_scanner),
           ),
         ],
       ),
-    );
-  }
-
-  // ── Order list ───────────────────────────────────────────────────────────
-
-  Widget _buildOrderList(
-    BuildContext context,
-    WidgetRef ref,
-    List<dynamic> orders,
-    ThemeData theme,
-  ) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: orders.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final order = orders[index];
-        return _OrderCard(
-          order: order,
-          onStatusChange: (newStatus) {
-            if (Firebase.apps.isEmpty) {
-              ref
-                  .read(orderProvider.notifier)
-                  .updateStatus(order.id as String, newStatus);
-            } else {
-              unawaited(
-                FirestoreOrderRepository().updateStatus(
-                  order.id as String,
-                  newStatus,
+      bottomNavigationBar: const AppBottomNav(),
+      body: orders.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Could not load incoming orders.\n$error',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+        data: (orderList) {
+          final activeOrders =
+              orderList.where((order) => order.status.isActive).toList();
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                color: theme.colorScheme.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.receipt_long,
+                        color: theme.colorScheme.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '${activeOrders.length} incoming order${activeOrders.length == 1 ? '' : 's'}',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              );
-            }
-          },
-        );
-      },
+              ),
+              const SizedBox(height: 16),
+              if (statusUpdate.hasError)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Card(
+                    color: theme.colorScheme.errorContainer,
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text('The status update could not be saved.'),
+                    ),
+                  ),
+                ),
+              if (activeOrders.isEmpty)
+                const _EmptyOrders()
+              else
+                for (final order in activeOrders) ...[
+                  _StaffOrderCard(
+                    order: order,
+                    updating: statusUpdate.isLoading,
+                    onStatusChanged: (status) async {
+                      await ref
+                          .read(staffOrderStatusUpdateProvider.notifier)
+                          .updateStatus(order.id, status);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
-// ── Order Card ─────────────────────────────────────────────────────────────
+class _EmptyOrders extends StatelessWidget {
+  const _EmptyOrders();
 
-class _OrderCard extends StatelessWidget {
-  const _OrderCard({required this.order, required this.onStatusChange});
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(32),
+        child: Column(
+          children: [
+            Icon(Icons.inbox_outlined, size: 48),
+            SizedBox(height: 8),
+            Text('No incoming orders'),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-  final dynamic order;
-  final void Function(OrderStatus) onStatusChange;
+class _StaffOrderCard extends StatelessWidget {
+  const _StaffOrderCard({
+    required this.order,
+    required this.updating,
+    required this.onStatusChanged,
+  });
+
+  final Order order;
+  final bool updating;
+  final ValueChanged<OrderStatus> onStatusChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final status = order.status as OrderStatus;
-    final orderId = order.id as String;
-    final customerName = order.customerName as String;
-    final totalPrice = order.totalPrice as double;
-    final waitMinutes = order.estimatedWaitMinutes as int;
+    final status = order.status;
+    final nextStatus = switch (status) {
+      OrderStatus.pending => OrderStatus.accepted,
+      OrderStatus.accepted => OrderStatus.preparing,
+      OrderStatus.preparing => OrderStatus.ready,
+      OrderStatus.ready => OrderStatus.completed,
+      OrderStatus.completed || OrderStatus.cancelled => null,
+    };
 
     return Card(
       child: Padding(
@@ -122,155 +154,63 @@ class _OrderCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header row
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    orderId,
+                    order.id,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-                _StatusChip(status: status),
+                Chip(
+                  label: Text(status.label),
+                  avatar: const Icon(Icons.timelapse, size: 18),
+                ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              customerName,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+            Text(order.customerName, style: theme.textTheme.bodyMedium),
+            if (order.phoneNumber != null && order.phoneNumber!.isNotEmpty)
+              Text(order.phoneNumber!, style: theme.textTheme.bodySmall),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  Icons.access_time,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '~$waitMinutes min',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const Spacer(),
-                Text(
-                  'ETB ${totalPrice.toStringAsFixed(0)}',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-            // Status action buttons
-            if (status.isActive) ...[
-              const SizedBox(height: 12),
-              const Divider(height: 1),
-              const SizedBox(height: 12),
-              _buildActions(context, status),
+            for (final item in order.items)
+              Text('${item.menuItem.name} x${item.quantity}'),
+            if (order.pickupNote != null && order.pickupNote!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('Note: ${order.pickupNote}'),
             ],
+            const SizedBox(height: 8),
+            Text(
+              'Placed: ${order.createdAt.toLocal()}',
+              style: theme.textTheme.bodySmall,
+            ),
+            Text(
+              'Estimated wait: ${order.estimatedWaitMinutes} min',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            if (nextStatus != null)
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: updating
+                          ? null
+                          : () => onStatusChanged(nextStatus),
+                      child: Text('Mark ${nextStatus.label}'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: updating
+                        ? null
+                        : () => onStatusChanged(OrderStatus.cancelled),
+                    child: const Text('Cancel'),
+                  ),
+                ],
+              ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildActions(BuildContext context, OrderStatus status) {
-    final next = _nextStatus(status);
-    if (next == null) return const SizedBox.shrink();
-
-    return Row(
-      children: [
-        Expanded(
-          child: FilledButton.icon(
-            key: ValueKey('action_${next.name}'),
-            onPressed: () => onStatusChange(next),
-            icon: Icon(_iconFor(next), size: 18),
-            label: Text('Mark as ${next.label}'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        OutlinedButton(
-          onPressed: () => onStatusChange(OrderStatus.cancelled),
-          child: const Text('Cancel'),
-        ),
-      ],
-    );
-  }
-
-  OrderStatus? _nextStatus(OrderStatus current) {
-    switch (current) {
-      case OrderStatus.pending:
-        return OrderStatus.accepted;
-      case OrderStatus.accepted:
-        return OrderStatus.preparing;
-      case OrderStatus.preparing:
-        return OrderStatus.ready;
-      case OrderStatus.ready:
-        return OrderStatus.completed;
-      default:
-        return null;
-    }
-  }
-
-  IconData _iconFor(OrderStatus status) {
-    switch (status) {
-      case OrderStatus.preparing:
-        return Icons.kitchen;
-      case OrderStatus.ready:
-        return Icons.check_circle_outline;
-      case OrderStatus.completed:
-        return Icons.done_all;
-      default:
-        return Icons.arrow_forward;
-    }
-  }
-}
-
-// ── Status Chip ────────────────────────────────────────────────────────────
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status});
-  final OrderStatus status;
-
-  Color _color(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    switch (status) {
-      case OrderStatus.pending:
-        return cs.primary;
-      case OrderStatus.accepted:
-        return cs.secondary;
-      case OrderStatus.preparing:
-        return Colors.orange;
-      case OrderStatus.ready:
-        return Colors.green;
-      case OrderStatus.completed:
-        return cs.onSurfaceVariant;
-      case OrderStatus.cancelled:
-        return cs.error;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = _color(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Text(
-        status.label,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
         ),
       ),
     );

@@ -1,22 +1,36 @@
 import 'package:cafeteria_app/core/validators/form_validators.dart';
+import 'package:cafeteria_app/main.dart';
+import 'package:cafeteria_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import 'helpers/test_app.dart';
+class _TestAuthNotifier extends AuthNotifier {
+  @override
+  AuthState build() => const AuthState();
+
+  @override
+  Future<bool> signIn(String email, String password) async {
+    state = AuthState(
+      uid: 'test-customer',
+      email: email,
+      role: UserRole.customer,
+    );
+    return true;
+  }
+
+  @override
+  Future<bool> register(String name, String email, String password) async {
+    state = AuthState(
+      uid: 'test-customer',
+      email: email,
+      role: UserRole.customer,
+    );
+    return true;
+  }
+}
 
 void main() {
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-  });
   group('FormValidators', () {
-    test('rejects empty and too-short full names', () {
-      expect(FormValidators.fullName(''), isNotNull);
-      expect(FormValidators.fullName('   '), isNotNull);
-      expect(FormValidators.fullName('A'), isNotNull);
-      expect(FormValidators.fullName('Meresiet Zekiros'), isNull);
-    });
-
     test('rejects empty and malformed emails', () {
       expect(FormValidators.email(''), isNotNull);
       expect(FormValidators.email('not-an-email'), isNotNull);
@@ -47,7 +61,11 @@ void main() {
     testWidgets('LoginScreen shows validation errors on empty submission', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(buildTestApp());
+      await tester.pumpWidget(
+        CafeteriaApp(
+          overrides: [authProvider.overrideWith(_TestAuthNotifier.new)],
+        ),
+      );
       await tester.pumpAndSettle();
 
       final submitButton = find.byKey(const ValueKey('login_submit_button'));
@@ -62,7 +80,11 @@ void main() {
     testWidgets('LoginScreen rejects invalid email and short password', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(buildTestApp());
+      await tester.pumpWidget(
+        CafeteriaApp(
+          overrides: [authProvider.overrideWith(_TestAuthNotifier.new)],
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -89,7 +111,11 @@ void main() {
     testWidgets('LoginScreen signs in customer with valid credentials', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(buildTestApp());
+      await tester.pumpWidget(
+        CafeteriaApp(
+          overrides: [authProvider.overrideWith(_TestAuthNotifier.new)],
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -113,7 +139,11 @@ void main() {
     testWidgets('RegisterScreen validates mismatched passwords and submits', (
       WidgetTester tester,
     ) async {
-      await tester.pumpWidget(buildTestApp());
+      await tester.pumpWidget(
+        CafeteriaApp(
+          overrides: [authProvider.overrideWith(_TestAuthNotifier.new)],
+        ),
+      );
       await tester.pumpAndSettle();
 
       final registerLink = find.text("Don't have an account? Register");

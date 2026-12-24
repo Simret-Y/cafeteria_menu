@@ -15,20 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Order {
 
-/// Unique order identifier (e.g. 'ORD-104').
- String get id;/// Customer display name captured at checkout.
- String get customerName;/// Snapshot of cart items at the time of ordering.
- List<CartItem> get items;/// Pre-calculated total in ETB.
- double get totalPrice;/// Estimated minutes until pickup, computed from item prep times.
- int get estimatedWaitMinutes;/// Timestamp when the order was placed.
- DateTime get createdAt;/// Current lifecycle status, starts at [OrderStatus.pending].
- OrderStatus get status;/// Unique identifier for the user, if available.
- String? get userId;/// Token for pickup verification, if applicable.
- String? get pickupToken;/// Customer's phone number, if provided.
- String? get phoneNumber;/// Optional note for the pickup, if any.
- String? get pickupNote;/// Payment method identifier, defaults to 'counter'.
- String get paymentMethod;/// Timestamp for the last update, if applicable.
- DateTime? get updatedAt;
+ String get id; String get customerName; List<CartItem> get items; double get totalPrice; int get estimatedWaitMinutes; DateTime get createdAt; OrderStatus get status; String? get userId; String? get pickupToken; String? get phoneNumber; String? get pickupNote; String get paymentMethod; DateTime? get updatedAt;
 /// Create a copy of Order
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -240,38 +227,24 @@ class _Order extends Order {
   const _Order({required this.id, required this.customerName, required  List<CartItem> items, required this.totalPrice, required this.estimatedWaitMinutes, required this.createdAt, this.status = OrderStatus.pending, this.userId, this.pickupToken, this.phoneNumber, this.pickupNote, this.paymentMethod = 'counter', this.updatedAt}): _items = items,super._();
   
 
-/// Unique order identifier (e.g. 'ORD-104').
 @override final  String id;
-/// Customer display name captured at checkout.
 @override final  String customerName;
-/// Snapshot of cart items at the time of ordering.
  final  List<CartItem> _items;
-/// Snapshot of cart items at the time of ordering.
 @override List<CartItem> get items {
   if (_items is EqualUnmodifiableListView) return _items;
   // ignore: implicit_dynamic_type
   return EqualUnmodifiableListView(_items);
 }
 
-/// Pre-calculated total in ETB.
 @override final  double totalPrice;
-/// Estimated minutes until pickup, computed from item prep times.
 @override final  int estimatedWaitMinutes;
-/// Timestamp when the order was placed.
 @override final  DateTime createdAt;
-/// Current lifecycle status, starts at [OrderStatus.pending].
 @override@JsonKey() final  OrderStatus status;
-/// Unique identifier for the user, if available.
 @override final  String? userId;
-/// Token for pickup verification, if applicable.
 @override final  String? pickupToken;
-/// Customer's phone number, if provided.
 @override final  String? phoneNumber;
-/// Optional note for the pickup, if any.
 @override final  String? pickupNote;
-/// Payment method identifier, defaults to 'counter'.
 @override@JsonKey() final  String paymentMethod;
-/// Timestamp for the last update, if applicable.
 @override final  DateTime? updatedAt;
 
 /// Create a copy of Order
