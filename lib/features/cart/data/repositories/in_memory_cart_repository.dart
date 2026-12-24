@@ -5,6 +5,7 @@
 import '../../../menu/domain/entities/menu_item.dart';
 import '../../domain/entities/cart_item.dart';
 import '../../domain/entities/checkout_order.dart';
+import '../../domain/entities/order_line_item.dart';
 import '../../domain/repositories/cart_repository.dart';
 
 /// In-memory implementation of [CartRepository] for Milestone 1.
@@ -76,16 +77,30 @@ class InMemoryCartRepository implements CartRepository {
           : maxTime,
     );
 
+    final now = DateTime.now();
     final order = CheckoutOrder(
       orderId: 'ORD-${_nextOrderNumber++}',
+      userId: 'anonymous',
       customerName: customerName.trim(),
       phoneNumber: phoneNumber.trim(),
       pickupNote: pickupNote.trim(),
       paymentMethod: paymentMethod,
-      items: List.unmodifiable(_items),
+      items: [
+        for (final item in _items)
+          OrderLineItem(
+            menuItemId: item.menuItem.id,
+            name: item.menuItem.name,
+            unitPrice: item.menuItem.price,
+            quantity: item.quantity,
+            subtotal: item.lineTotal,
+          ),
+      ],
       totalPrice: total,
+      status: 'pending',
       estimatedWaitMinutes: maxPrep + 5,
-      createdAt: DateTime.now(),
+      pickupToken: '',
+      createdAt: now,
+      updatedAt: now,
     );
     _orders.insert(0, order);
     _items.clear();

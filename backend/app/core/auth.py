@@ -1,105 +1,104 @@
-from typing import Callable, Literal
+from dataclasses import dataclass
+from typing import Literal, TypeGuard
 
-from fastapi import Depends, HTTPException, Request, status
-import firebase_admin
-from firebase_admin import auth as firebase_auth
-from firebase_admin import credentials, firestore
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from firebase_admin import auth
+from firebase_admin.exceptions import FirebaseError
+from google.api_core.exceptions import GoogleAPICallError
 
+from app.core.firebase import (
+    FirebaseUnavailableError,
+    get_firebase_app,
+    get_firestore_client,
+)
 
-Role = Literal["customer", "staff", "manager"]
-
-
-def initialize_firebase() -> firebase_admin.App:
-    if firebase_admin._apps:
-        return firebase_admin.get_app()
-
-    credentials_path = __import__("os").environ.get("GOOGLE_APPLICATION_CREDENTIALS")
-    if credentials_path:
-        app_credentials = credentials.ApplicationDefault()
-    else:
-        app_credentials = credentials.ApplicationDefault()
-
-    return firebase_admin.initialize_app(app_credentials)
+UserRole = Literal["customer", "staff", "manager"]
+_VALID_ROLES = frozenset({"customer", "staff", "manager"})
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def verify_firebase_token(request: Request) -> dict:
-    authorization = request.headers.get("Authorization")
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="A Firebase bearer token is required",
-        )
+@dataclass(frozen=True)
+class CurrentUser:
+    uid: str
+    role: UserRole
 
-    token = authorization.removeprefix("Bearer ").strip()
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="A Firebase bearer token is required",
-        )
 
-    initialize_firebase()
+def _is_user_role(value: object) -> TypeGuard[UserRole]:
+    return isinstance(value, str) and value in _VALID_ROLES
+
+
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="A valid Firebase Bearer token is required.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> CurrentUser:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise _unauthorized()
+
     try:
-        decoded = firebase_auth.verify_id_token(token)
-    except firebase_auth.InvalidIdTokenError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Firebase ID token",
+        decoded_token = auth.verify_id_token(
+            credentials.credentials,
+            app=get_firebase_app(),
+            check_revoked=True,
         )
-    except firebase_auth.ExpiredIdTokenError:
+    except (
+        auth.InvalidIdTokenError,
+        auth.ExpiredIdTokenError,
+        auth.RevokedIdTokenError,
+        auth.UserDisabledError,
+        ValueError,
+    ) as error:
+        raise _unauthorized() from error
+    except (FirebaseUnavailableError, FirebaseError, GoogleAPICallError) as error:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Expired Firebase ID token",
-        )
-    except firebase_auth.RevokedIdTokenError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Revoked Firebase ID token",
-        )
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Firebase authentication is temporarily unavailable.",
+        ) from error
 
-    uid = decoded.get("uid")
-    if not uid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Firebase ID token has no uid",
+    uid = decoded_token.get("uid")
+    if not isinstance(uid, str) or not uid:
+        raise _unauthorized()
+
+    try:
+        profile = (
+            get_firestore_client()
+            .collection("users")
+            .document(uid)
+            .get()
         )
-    return decoded
+    except (FirebaseUnavailableError, FirebaseError, GoogleAPICallError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The user profile service is temporarily unavailable.",
+        ) from error
 
-
-def get_authoritative_role(decoded_token: dict = Depends(verify_firebase_token)) -> Role:
-    uid = decoded_token["uid"]
-    initialize_firebase()
-    db = firestore.client()
-    profile = db.collection("users").document(uid).get()
-    if not profile.exists:
+    profile_data = profile.to_dict() if profile.exists else None
+    role = profile_data.get("role") if profile_data is not None else None
+    if not _is_user_role(role):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="No user profile exists",
+            detail="The account does not have a valid assigned role.",
         )
 
-    role = profile.to_dict().get("role")
-    if role not in ("customer", "staff", "manager"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid or missing user role",
-        )
-    return role
+    return CurrentUser(uid=uid, role=role)
 
 
-def require_roles(*allowed_roles: Role) -> Callable:
+def require_roles(*allowed_roles: UserRole):
     def dependency(
-        decoded_token: dict = Depends(verify_firebase_token),
-        role: Role = Depends(get_authoritative_role),
-    ) -> dict:
-        if role not in allowed_roles:
+        user: CurrentUser = Depends(get_current_user),
+    ) -> CurrentUser:
+        if user.role not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions",
+                detail="You are not authorized to perform this action.",
             )
-        return decoded_token
+        return user
 
     return dependency
-
-
-require_customer = require_roles("customer")
-require_staff = require_roles("staff", "manager")
-require_manager = require_roles("manager")

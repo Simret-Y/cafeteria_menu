@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$MenuItem {
 
- String get id; String get name; String get description; double get price; String get imageUrl; String get category; bool get isAvailable; int get prepTimeMinutes;
+ String get id; String get name; String get description; double get price; String? get imageUrl; String get category; bool get isAvailable; int get prepTimeMinutes;
 /// Create a copy of MenuItem
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -51,7 +51,7 @@ abstract mixin class $MenuItemCopyWith<$Res>  {
   factory $MenuItemCopyWith(MenuItem value, $Res Function(MenuItem) _then) = _$MenuItemCopyWithImpl;
 @useResult
 $Res call({
- String id, String name, String description, double price, String imageUrl, String category, bool isAvailable, int prepTimeMinutes
+ String id, String name, String description, double price, String? imageUrl, String category, bool isAvailable, int prepTimeMinutes
 });
 
 
@@ -68,14 +68,14 @@ class _$MenuItemCopyWithImpl<$Res>
 
 /// Create a copy of MenuItem
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? description = null,Object? price = null,Object? imageUrl = null,Object? category = null,Object? isAvailable = null,Object? prepTimeMinutes = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? description = null,Object? price = null,Object? imageUrl = freezed,Object? category = null,Object? isAvailable = null,Object? prepTimeMinutes = null,}) {
   return _then(MenuItem(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,description: null == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String,price: null == price ? _self.price : price // ignore: cast_nullable_to_non_nullable
-as double,imageUrl: null == imageUrl ? _self.imageUrl : imageUrl // ignore: cast_nullable_to_non_nullable
-as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
+as double,imageUrl: freezed == imageUrl ? _self.imageUrl : imageUrl // ignore: cast_nullable_to_non_nullable
+as String?,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as String,isAvailable: null == isAvailable ? _self.isAvailable : isAvailable // ignore: cast_nullable_to_non_nullable
 as bool,prepTimeMinutes: null == prepTimeMinutes ? _self.prepTimeMinutes : prepTimeMinutes // ignore: cast_nullable_to_non_nullable
 as int,
@@ -163,7 +163,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String description,  double price,  String imageUrl,  String category,  bool isAvailable,  int prepTimeMinutes)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String description,  double price,  String? imageUrl,  String category,  bool isAvailable,  int prepTimeMinutes)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MenuItem() when $default != null:
 return $default(_that.id,_that.name,_that.description,_that.price,_that.imageUrl,_that.category,_that.isAvailable,_that.prepTimeMinutes);case _:
@@ -184,7 +184,7 @@ return $default(_that.id,_that.name,_that.description,_that.price,_that.imageUrl
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String description,  double price,  String imageUrl,  String category,  bool isAvailable,  int prepTimeMinutes)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String description,  double price,  String? imageUrl,  String category,  bool isAvailable,  int prepTimeMinutes)  $default,) {final _that = this;
 switch (_that) {
 case _MenuItem():
 return $default(_that.id,_that.name,_that.description,_that.price,_that.imageUrl,_that.category,_that.isAvailable,_that.prepTimeMinutes);case _:
@@ -204,7 +204,7 @@ return $default(_that.id,_that.name,_that.description,_that.price,_that.imageUrl
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String description,  double price,  String imageUrl,  String category,  bool isAvailable,  int prepTimeMinutes)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String description,  double price,  String? imageUrl,  String category,  bool isAvailable,  int prepTimeMinutes)?  $default,) {final _that = this;
 switch (_that) {
 case _MenuItem() when $default != null:
 return $default(_that.id,_that.name,_that.description,_that.price,_that.imageUrl,_that.category,_that.isAvailable,_that.prepTimeMinutes);case _:
@@ -218,15 +218,15 @@ return $default(_that.id,_that.name,_that.description,_that.price,_that.imageUrl
 /// @nodoc
 
 
-class _MenuItem implements MenuItem {
-  const _MenuItem({required this.id, required this.name, required this.description, required this.price, required this.imageUrl, required this.category, required this.isAvailable, this.prepTimeMinutes = 10});
+class _MenuItem extends MenuItem {
+  const _MenuItem({required this.id, required this.name, required this.description, required this.price, this.imageUrl, required this.category, required this.isAvailable, this.prepTimeMinutes = 10}): super._();
   
 
 @override final  String id;
 @override final  String name;
 @override final  String description;
 @override final  double price;
-@override final  String imageUrl;
+@override final  String? imageUrl;
 @override final  String category;
 @override final  bool isAvailable;
 @override@JsonKey() final  int prepTimeMinutes;
@@ -263,7 +263,7 @@ abstract mixin class _$MenuItemCopyWith<$Res> implements $MenuItemCopyWith<$Res>
   factory _$MenuItemCopyWith(_MenuItem value, $Res Function(_MenuItem) _then) = __$MenuItemCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String name, String description, double price, String imageUrl, String category, bool isAvailable, int prepTimeMinutes
+ String id, String name, String description, double price, String? imageUrl, String category, bool isAvailable, int prepTimeMinutes
 });
 
 
@@ -280,14 +280,14 @@ class __$MenuItemCopyWithImpl<$Res>
 
 /// Create a copy of MenuItem
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? description = null,Object? price = null,Object? imageUrl = null,Object? category = null,Object? isAvailable = null,Object? prepTimeMinutes = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? description = null,Object? price = null,Object? imageUrl = freezed,Object? category = null,Object? isAvailable = null,Object? prepTimeMinutes = null,}) {
   return _then(_MenuItem(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,description: null == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String,price: null == price ? _self.price : price // ignore: cast_nullable_to_non_nullable
-as double,imageUrl: null == imageUrl ? _self.imageUrl : imageUrl // ignore: cast_nullable_to_non_nullable
-as String,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
+as double,imageUrl: freezed == imageUrl ? _self.imageUrl : imageUrl // ignore: cast_nullable_to_non_nullable
+as String?,category: null == category ? _self.category : category // ignore: cast_nullable_to_non_nullable
 as String,isAvailable: null == isAvailable ? _self.isAvailable : isAvailable // ignore: cast_nullable_to_non_nullable
 as bool,prepTimeMinutes: null == prepTimeMinutes ? _self.prepTimeMinutes : prepTimeMinutes // ignore: cast_nullable_to_non_nullable
 as int,

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -33,8 +34,9 @@ abstract final class AppRoutes {
 ///
 /// A factory is used (instead of a singleton) so tests and hot restarts get
 /// a fresh router with clean navigation state.
-GoRouter createAppRouter() => GoRouter(
+GoRouter createAppRouter({Listenable? refreshListenable}) => GoRouter(
   initialLocation: AppRoutes.login,
+  refreshListenable: refreshListenable,
   routes: [
     GoRoute(
       path: AppRoutes.login,
@@ -149,6 +151,19 @@ String _homeForRole(UserRole? role) {
   }
 }
 
+class _AuthRouterRefresh extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
 /// Provides the app router. Scoped to ProviderScope so each test/app
-/// instance gets an isolated router.
-final appRouterProvider = Provider<GoRouter>((ref) => createAppRouter());
+/// instance gets an isolated router that reacts to auth state changes.
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refreshNotifier = _AuthRouterRefresh();
+  ref.listen<AuthState>(authProvider, (_, _) => refreshNotifier.refresh());
+  final router = createAppRouter(refreshListenable: refreshNotifier);
+  ref.onDispose(() {
+    router.dispose();
+    refreshNotifier.dispose();
+  });
+  return router;
+});
