@@ -1,35 +1,48 @@
 import 'package:cafeteria_app/core/validators/form_validators.dart';
-import 'package:cafeteria_app/main.dart';
 import 'package:cafeteria_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'helpers/test_app.dart';
 
 class _TestAuthNotifier extends AuthNotifier {
   @override
   AuthState build() => const AuthState();
 
   @override
-  Future<bool> signIn(String email, String password) async {
+  Future<UserRole> signInWithEmailPassword({
+    required String email,
+    required String password,
+  }) async {
     state = AuthState(
-      uid: 'test-customer',
+      userId: 'test-customer',
       email: email,
       role: UserRole.customer,
+      displayName: 'Customer',
     );
-    return true;
+    return UserRole.customer;
   }
 
   @override
-  Future<bool> register(String name, String email, String password) async {
+  Future<UserRole> registerWithEmailPassword({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
     state = AuthState(
-      uid: 'test-customer',
+      userId: 'test-customer',
       email: email,
       role: UserRole.customer,
+      displayName: name,
     );
-    return true;
+    return UserRole.customer;
   }
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
   group('FormValidators', () {
     test('rejects empty and malformed emails', () {
       expect(FormValidators.email(''), isNotNull);
@@ -62,16 +75,15 @@ void main() {
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        CafeteriaApp(
-          overrides: [authProvider.overrideWith(_TestAuthNotifier.new)],
-        ),
+        buildTestApp(authNotifierFactory: _TestAuthNotifier.new),
       );
       await tester.pumpAndSettle();
 
       final submitButton = find.byKey(const ValueKey('login_submit_button'));
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
 
       expect(find.text('Please enter your email address'), findsOneWidget);
       expect(find.text('Please enter your password'), findsOneWidget);
@@ -81,9 +93,7 @@ void main() {
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        CafeteriaApp(
-          overrides: [authProvider.overrideWith(_TestAuthNotifier.new)],
-        ),
+        buildTestApp(authNotifierFactory: _TestAuthNotifier.new),
       );
       await tester.pumpAndSettle();
 
@@ -99,7 +109,8 @@ void main() {
       final submitButton = find.byKey(const ValueKey('login_submit_button'));
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
 
       expect(find.text('Please enter a valid email address'), findsOneWidget);
       expect(
@@ -112,9 +123,7 @@ void main() {
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        CafeteriaApp(
-          overrides: [authProvider.overrideWith(_TestAuthNotifier.new)],
-        ),
+        buildTestApp(authNotifierFactory: _TestAuthNotifier.new),
       );
       await tester.pumpAndSettle();
 
@@ -130,7 +139,8 @@ void main() {
       final submitButton = find.byKey(const ValueKey('login_submit_button'));
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
 
       expect(find.text("TODAY'S MENU"), findsOneWidget);
       expect(find.text('Welcome, Customer!'), findsOneWidget);
@@ -140,9 +150,7 @@ void main() {
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        CafeteriaApp(
-          overrides: [authProvider.overrideWith(_TestAuthNotifier.new)],
-        ),
+        buildTestApp(authNotifierFactory: _TestAuthNotifier.new),
       );
       await tester.pumpAndSettle();
 
@@ -173,7 +181,8 @@ void main() {
       );
       await tester.ensureVisible(registerButton);
       await tester.tap(registerButton);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
 
       expect(find.text('Passwords do not match'), findsOneWidget);
 
@@ -183,7 +192,8 @@ void main() {
       );
       await tester.ensureVisible(registerButton);
       await tester.tap(registerButton);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Welcome, Meresiet Zekiros!'), findsOneWidget);
       expect(find.text("TODAY'S MENU"), findsOneWidget);

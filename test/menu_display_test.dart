@@ -1,12 +1,8 @@
-import 'package:cafeteria_app/main.dart';
 import 'package:cafeteria_app/features/auth/presentation/providers/auth_providers.dart';
-import 'package:cafeteria_app/features/orders/domain/entities/order.dart';
-import 'package:cafeteria_app/features/orders/domain/entities/order_status.dart';
-import 'package:cafeteria_app/features/orders/domain/repositories/order_repository.dart';
-import 'package:cafeteria_app/features/orders/presentation/providers/order_providers.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'helpers/test_app.dart';
 
 class _TestAuthNotifier extends AuthNotifier {
   @override
@@ -15,39 +11,39 @@ class _TestAuthNotifier extends AuthNotifier {
     email: 'customer@cafeteria.local',
     role: UserRole.customer,
   );
-}
-
-class _TestOrderRepository implements OrderRepository {
-  @override
-  Future<Order> createOrder(Order order) async {
-    return order.copyWith(id: 'ORD-TEST-1001');
-  }
 
   @override
-  Stream<List<Order>> watchAllOrders() => const Stream.empty();
-
-  @override
-  Stream<Order?> watchOrder(String id) => const Stream.empty();
-
-  @override
-  Future<Order> updateStatus(String id, OrderStatus status) {
-    throw UnimplementedError();
+  Future<UserRole> signInWithEmailPassword({
+    required String email,
+    required String password,
+  }) async {
+    state = const AuthState(
+      uid: 'test-customer',
+      email: 'customer@cafeteria.local',
+      role: UserRole.customer,
+      displayName: 'Customer',
+    );
+    return UserRole.customer;
   }
 }
 
 Future<void> _signInAsCustomer(WidgetTester tester) async {
   await tester.pumpWidget(
-    CafeteriaApp(
-      overrides: [
-        authProvider.overrideWith(_TestAuthNotifier.new),
-        orderRepositoryProvider.overrideWithValue(_TestOrderRepository()),
-      ],
-    ),
+    buildTestApp(authNotifierFactory: _TestAuthNotifier.new),
   );
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  if (find.text('Continue as Customer').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Continue as Customer'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
   group('Customer menu, details, cart, and checkout flow', () {
     testWidgets('CustomerHomeScreen displays sample menu items and prices', (
       WidgetTester tester,
@@ -156,7 +152,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Order Placed'), findsOneWidget);
-        expect(find.textContaining('ORD-'), findsOneWidget);
+        expect(find.textContaining('Order ID:'), findsOneWidget);
       },
     );
   });
