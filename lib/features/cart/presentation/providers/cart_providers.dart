@@ -10,6 +10,10 @@ import '../../data/repositories/in_memory_cart_repository.dart';
 import '../../domain/entities/cart_item.dart';
 import '../../domain/entities/checkout_order.dart';
 import '../../domain/repositories/cart_repository.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../orders/domain/entities/order.dart';
+import '../../../orders/domain/entities/order_status.dart';
+import '../../../orders/presentation/providers/order_providers.dart';
 
 part 'cart_providers.freezed.dart';
 
@@ -50,6 +54,8 @@ final cartRepositoryProvider = Provider<CartRepository>(
 
 /// Manages cart items, quantities, payment selection, and checkout submission.
 class CartNotifier extends Notifier<CartState> {
+  bool _isSubmitting = false;
+
   @override
   CartState build() {
     final repo = ref.watch(cartRepositoryProvider);
@@ -100,24 +106,54 @@ class CartNotifier extends Notifier<CartState> {
     state = state.copyWith(selectedPaymentMethod: method);
   }
 
-  CheckoutOrder submitOrder({
+  Future<Order> submitOrder({
     required String customerName,
     required String phoneNumber,
     String pickupNote = '',
-  }) {
-    final repo = ref.read(cartRepositoryProvider);
-    final order = repo.submitOrder(
-      customerName: customerName,
-      phoneNumber: phoneNumber,
-      pickupNote: pickupNote,
-      paymentMethod: state.selectedPaymentMethod,
-    );
-    state = state.copyWith(
-      items: repo.getItems(),
-      lastPlacedOrder: order,
-      placedOrders: repo.getPlacedOrders(),
-    );
-    return order;
+  }) async {
+    if (_isSubmitting) {
+      throw StateError('An order submission is already in progress.');
+    }
+
+    final auth = ref.read(authProvider);
+    if (auth.uid == null || auth.role != UserRole.customer) {
+      throw StateError('Please sign in as a customer to place an order.');
+    }
+    if (state.items.isEmpty) {
+      throw StateError('Your cart is empty.');
+    }
+
+    _isSubmitting = true;
+    try {
+      final order = Order(
+        id: '',
+        customerName: customerName,
+        items: List<CartItem>.from(state.items),
+        totalPrice: state.totalPrice,
+        estimatedWaitMinutes: state.estimatedWaitMinutes,
+        createdAt: DateTime.now(),
+        status: OrderStatus.pending,
+        userId: auth.uid,
+        phoneNumber: phoneNumber,
+        pickupNote: pickupNote,
+        paymentMethod: state.selectedPaymentMethod.name,
+      );
+
+      final createdOrder = await ref
+          .read(orderRepositoryProvider)
+          .createOrder(order);
+
+      final cartRepository = ref.read(cartRepositoryProvider);
+      final updatedItems = cartRepository.clear();
+      state = state.copyWith(
+        items: updatedItems,
+        lastPlacedOrder: null,
+        placedOrders: cartRepository.getPlacedOrders(),
+      );
+      return createdOrder;
+    } finally {
+      _isSubmitting = false;
+    }
   }
 }
 
