@@ -36,4 +36,8 @@ abstract class CheckoutOrder with _$CheckoutOrder {
     required DateTime createdAt,
     required DateTime updatedAt,
   }) = _CheckoutOrder;
+
+  const CheckoutOrder._();
+
+  String get id => orderId;
 }

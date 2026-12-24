@@ -28,6 +28,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(cartProvider.notifier).clearSubmissionError();
+      }
+    });
     final currentName = ref.read(customerDisplayNameProvider) ?? '';
     _nameController = TextEditingController(text: currentName);
   }
@@ -80,6 +85,24 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (cart.submissionError?.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Container(
+                          key: const ValueKey('checkout_error_banner'),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.errorContainer,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            cart.submissionError!,
+                            style: TextStyle(
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                      ),
                     Text(
                       'Pickup Details',
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -219,11 +242,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       key: const ValueKey('place_order_button'),
                       onPressed: _isSubmitting ? null : _placeOrder,
                       child: _isSubmitting
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const Text('Placing Order...')
                           : const Text('Place Order'),
                     ),
                   ],
@@ -261,6 +280,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Order ID: ${order.id}'),
+              const SizedBox(height: 6),
+              Text('Pickup Token: ${order.pickupToken}'),
+              const SizedBox(height: 6),
+              Text('Status: ${order.status}'),
               const SizedBox(height: 6),
               Text('Total: ${MealVisual.formatPrice(order.totalPrice)}'),
               const SizedBox(height: 6),
