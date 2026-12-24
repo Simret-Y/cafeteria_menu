@@ -43,6 +43,17 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
       return;
     }
 
+    final order = orders.firstWhere((order) => order.id == code);
+    if (order.status != OrderStatus.ready) {
+      setState(() {
+        _hasVerified = true;
+        _resultValid = false;
+        _resultMessage =
+            'Order $code cannot be completed before it is ready.';
+      });
+      return;
+    }
+
     ref
         .read(staffOrderStatusUpdateProvider.notifier)
         .updateStatus(code, OrderStatus.completed)

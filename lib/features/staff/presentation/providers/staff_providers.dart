@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:firebase_core/firebase_core.dart';
 
 import '../../../orders/data/repositories/firestore_order_repository.dart';
 import '../../../orders/domain/entities/order.dart';
@@ -11,7 +10,6 @@ final staffOrderRepositoryProvider = Provider<OrderRepository>(
 );
 
 final incomingOrdersProvider = StreamProvider<List<Order>>((ref) {
-  if (Firebase.apps.isEmpty) return Stream<List<Order>>.value(const []);
   return ref.watch(staffOrderRepositoryProvider).watchAllOrders();
 });
 
