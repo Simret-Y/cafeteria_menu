@@ -69,7 +69,11 @@ GoRouter createAppRouter() => GoRouter(
     GoRoute(
       path: AppRoutes.orderTracking,
       name: 'orderTracking',
-      builder: (context, state) => const OrderTrackingScreen(),
+      builder: (context, state) => OrderTrackingScreen(
+        orderId:
+            state.uri.queryParameters['orderId'] ??
+            (state.extra is String ? state.extra as String : null),
+      ),
     ),
     GoRoute(
       path: AppRoutes.staffDashboard,
@@ -95,17 +99,38 @@ GoRouter createAppRouter() => GoRouter(
   // Prototype guard: send logged-out users to /login. This is role-based
   // prototype navigation only — not real authentication.
   redirect: (context, state) {
-    final auth = ProviderScope.containerOf(
-      context,
-    ).read(authProvider);
+    final auth = ProviderScope.containerOf(context).read(authProvider);
     final loggedIn = auth.isLoggedIn;
+    final location = state.matchedLocation;
     final onAuthRoute =
-        state.matchedLocation == AppRoutes.login ||
-        state.matchedLocation == AppRoutes.register;
+        location == AppRoutes.login || location == AppRoutes.register;
 
     if (!loggedIn && !onAuthRoute) return AppRoutes.login;
     if (loggedIn && state.matchedLocation == AppRoutes.login) {
       return _homeForRole(auth.role);
+    }
+    if (loggedIn && auth.role == UserRole.customer) {
+      if (location == AppRoutes.staffDashboard ||
+          location == AppRoutes.qrScanner ||
+          location == AppRoutes.managerDashboard) {
+        return AppRoutes.home;
+      }
+    }
+    if (loggedIn && auth.role == UserRole.staff) {
+      if (location == AppRoutes.managerDashboard ||
+          location == AppRoutes.cart ||
+          location == AppRoutes.checkout ||
+          location == AppRoutes.orderTracking ||
+          location == AppRoutes.recommendations) {
+        return AppRoutes.staffDashboard;
+      }
+    }
+    if (loggedIn &&
+        auth.role == UserRole.manager &&
+        location != AppRoutes.managerDashboard &&
+        location != AppRoutes.login &&
+        location != AppRoutes.register) {
+      return AppRoutes.managerDashboard;
     }
     return null;
   },
