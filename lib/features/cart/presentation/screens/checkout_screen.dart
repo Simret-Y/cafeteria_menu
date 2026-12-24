@@ -23,6 +23,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   late final TextEditingController _nameController;
   final _phoneController = TextEditingController();
   final _noteController = TextEditingController();
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -216,8 +217,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     const SizedBox(height: 20),
                     FilledButton(
                       key: const ValueKey('place_order_button'),
-                      onPressed: _placeOrder,
-                      child: const Text('Place Order'),
+                      onPressed: _isSubmitting ? null : _placeOrder,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Place Order'),
                     ),
                   ],
                 ),
@@ -230,48 +237,66 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    final order = ref
-        .read(cartProvider.notifier)
-        .submitOrder(
-          customerName: _nameController.text,
-          phoneNumber: _phoneController.text,
-          pickupNote: _noteController.text,
-        );
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
 
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Order Placed'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Order ID: ${order.orderId}'),
-            const SizedBox(height: 6),
-            Text('Total: ${MealVisual.formatPrice(order.totalPrice)}'),
-            const SizedBox(height: 6),
-            Text('Estimated Wait: ~${order.estimatedWaitMinutes} minutes'),
+    try {
+      final order = await ref
+          .read(cartProvider.notifier)
+          .submitOrder(
+            customerName: _nameController.text,
+            phoneNumber: _phoneController.text,
+            pickupNote: _noteController.text,
+          );
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Order Placed'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Order ID: ${order.id}'),
+              const SizedBox(height: 6),
+              Text('Total: ${MealVisual.formatPrice(order.totalPrice)}'),
+              const SizedBox(height: 6),
+              Text('Estimated Wait: ~${order.estimatedWaitMinutes} minutes'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                context.go(AppRoutes.home);
+              },
+              child: const Text('Back to Home'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                final uri = Uri(
+                  path: AppRoutes.orderTracking,
+                  queryParameters: {'orderId': order.id},
+                );
+                context.go(uri.toString());
+              },
+              child: const Text('Track Order'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              context.go(AppRoutes.home);
-            },
-            child: const Text('Back to Home'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              context.go(AppRoutes.orderTracking);
-            },
-            child: const Text('Track Order'),
-          ),
-        ],
-      ),
-    );
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      final message = error is StateError
+          ? error.message
+          : 'Unable to place your order. Please try again.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 }
