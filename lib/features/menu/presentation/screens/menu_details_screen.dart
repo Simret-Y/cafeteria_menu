@@ -147,8 +147,18 @@ class _MenuDetailsContent extends ConsumerWidget {
       padding: const EdgeInsets.all(20),
       children: [
         Center(
-          child: MealVisual(imageKey: item.imageUrl, size: 132, iconSize: 64),
-        ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: MealVisual(
+                    imageKey: item.imageUrl,
+                    size: 132,
+                    iconSize: 64,
+                  ),
+                ),
         const SizedBox(height: 20),
         Wrap(
           spacing: 8,
@@ -211,6 +221,7 @@ class _MenuDetailsContent extends ConsumerWidget {
                 const Spacer(),
                 IconButton(
                   key: const ValueKey('details_decrement_button'),
+                  tooltip: 'Decrease quantity',
                   onPressed: item.isAvailable && quantity > 1
                       ? () => ref
                             .read(menuDetailQuantityProvider.notifier)
@@ -218,15 +229,21 @@ class _MenuDetailsContent extends ConsumerWidget {
                       : null,
                   icon: const Icon(Icons.remove_circle_outline),
                 ),
-                Text(
-                  '$quantity',
-                  key: const ValueKey('details_quantity_text'),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                Semantics(
+                  liveRegion: true,
+                  label: 'Quantity: $quantity',
+                  excludeSemantics: true,
+                  child: Text(
+                    '$quantity',
+                    key: const ValueKey('details_quantity_text'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 IconButton(
                   key: const ValueKey('details_increment_button'),
+                  tooltip: 'Increase quantity',
                   onPressed: item.isAvailable
                       ? () => ref
                             .read(menuDetailQuantityProvider.notifier)
@@ -269,6 +286,10 @@ class _MenuDetailsContent extends ConsumerWidget {
             item.isAvailable
                 ? 'Add to Cart • ${MealVisual.formatPrice(subtotal)}'
                 : 'Currently Unavailable',
+          ),
+        ),
+              ],
+            ),
           ),
         ),
       ],

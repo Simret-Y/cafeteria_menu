@@ -52,15 +52,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.local_cafe,
-                          size: 30,
-                          color: theme.colorScheme.primary,
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.local_cafe,
+                            size: 30,
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          'Cafeteria App',
-                          style: theme.textTheme.headlineSmall,
+                        Flexible(
+                          child: Text(
+                            'Cafeteria App',
+                            style: theme.textTheme.headlineSmall,
+                          ),
                         ),
                       ],
                     ),

@@ -32,43 +32,57 @@ class CartScreen extends ConsumerWidget {
       body: Column(
         children: [
           if (persistenceError != null && persistenceError.isNotEmpty)
-            Container(
-              key: const ValueKey('cart_persistence_error_banner'),
-              width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    size: 20,
-                    color: theme.colorScheme.onErrorContainer,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      persistenceError,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onErrorContainer,
-                      ),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    key: const ValueKey('cart_persistence_error_banner'),
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.warning_amber_rounded,
+                            size: 20,
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            persistenceError,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Dismiss storage warning',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => ref
+                              .read(cartPersistenceErrorProvider.notifier)
+                              .clear(),
+                          icon: Icon(
+                            Icons.close,
+                            size: 18,
+                            color: theme.colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Dismiss storage warning',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () =>
-                        ref.read(cartPersistenceErrorProvider.notifier).clear(),
-                    icon: Icon(
-                      Icons.close,
-                      size: 18,
-                      color: theme.colorScheme.onErrorContainer,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           Expanded(
@@ -115,73 +129,106 @@ class CartScreen extends ConsumerWidget {
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final entry = cart.items[index];
-                      return Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              MealVisual(
-                                imageKey:
-                                    entry.menuItem.imageUrl ?? 'snack',
-                                size: 48,
-                                iconSize: 24,
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 728),
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      MealVisual(
+                                        imageKey:
+                                            entry.menuItem.imageUrl ?? 'snack',
+                                        size: 48,
+                                        iconSize: 24,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              entry.menuItem.name,
+                                              style: theme.textTheme.titleMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '${MealVisual.formatPrice(entry.menuItem.price)} each',
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: theme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Decrease quantity',
+                                        onPressed: () => ref
+                                            .read(cartProvider.notifier)
+                                            .decrementQuantity(
+                                              entry.menuItem.id,
+                                            ),
+                                        icon: const Icon(
+                                          Icons.remove_circle_outline,
+                                        ),
+                                      ),
+                                      Semantics(
+                                        liveRegion: true,
+                                        label: 'Quantity: ${entry.quantity}',
+                                        excludeSemantics: true,
+                                        child: Text(
+                                          '${entry.quantity}',
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Increase quantity',
+                                        onPressed: () => ref
+                                            .read(cartProvider.notifier)
+                                            .incrementQuantity(
+                                              entry.menuItem.id,
+                                            ),
+                                        icon: const Icon(
+                                          Icons.add_circle_outline,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Remove item',
+                                        onPressed: () => ref
+                                            .read(cartProvider.notifier)
+                                            .removeItem(entry.menuItem.id),
+                                        icon: Icon(
+                                          Icons.delete_outline,
+                                          color: theme.colorScheme.error,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry.menuItem.name,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${MealVisual.formatPrice(entry.menuItem.price)} each',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Decrease quantity',
-                                onPressed: () => ref
-                                    .read(cartProvider.notifier)
-                                    .decrementQuantity(entry.menuItem.id),
-                                icon: const Icon(Icons.remove_circle_outline),
-                              ),
-                              Text(
-                                '${entry.quantity}',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Increase quantity',
-                                onPressed: () => ref
-                                    .read(cartProvider.notifier)
-                                    .incrementQuantity(entry.menuItem.id),
-                                icon: const Icon(Icons.add_circle_outline),
-                              ),
-                              IconButton(
-                                tooltip: 'Remove item',
-                                onPressed: () => ref
-                                    .read(cartProvider.notifier)
-                                    .removeItem(entry.menuItem.id),
-                                icon: Icon(
-                                  Icons.delete_outline,
-                                  color: theme.colorScheme.error,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       );
@@ -189,6 +236,7 @@ class CartScreen extends ConsumerWidget {
                   ),
                 ),
                 Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.surfaceContainerLow,
@@ -196,50 +244,67 @@ class CartScreen extends ConsumerWidget {
                       top: BorderSide(color: theme.colorScheme.outlineVariant),
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 728),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            'Items (${cart.totalItemCount})',
-                            style: theme.textTheme.bodyLarge,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Items (${cart.totalItemCount})',
+                                  style: theme.textTheme.bodyLarge,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Est. Wait: ~${cart.estimatedWaitMinutes} min',
+                                  textAlign: TextAlign.end,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            'Est. Wait: ~${cart.estimatedWaitMinutes} min',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Total',
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  MealVisual.formatPrice(cart.totalPrice),
+                                  textAlign: TextAlign.end,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton(
+                            key: const ValueKey('proceed_to_checkout_button'),
+                            onPressed: () => context.push(AppRoutes.checkout),
+                            child: const Text('Proceed to Checkout'),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Total',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            MealVisual.formatPrice(cart.totalPrice),
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      FilledButton(
-                        key: const ValueKey('proceed_to_checkout_button'),
-                        onPressed: () => context.push(AppRoutes.checkout),
-                        child: const Text('Proceed to Checkout'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],

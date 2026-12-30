@@ -6,6 +6,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/validators/form_validators.dart';
 import '../providers/auth_form_providers.dart';
 import '../providers/auth_providers.dart';
+import '../providers/auth_ui_state_providers.dart';
+import '../widgets/auth_error_banner.dart';
 
 /// Firebase registration screen. Registrations are always customers.
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -34,6 +36,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final obscurePassword = ref.watch(registerObscurePasswordProvider);
+    final submitting = ref.watch(authSubmittingProvider);
+    final errorMessage = ref.watch(authErrorMessageProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -43,7 +47,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 480),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -103,6 +107,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 ? Icons.visibility_outlined
                                 : Icons.visibility_off_outlined,
                           ),
+                          tooltip: obscurePassword
+                              ? 'Show password'
+                              : 'Hide password',
                         ),
                       ),
                       validator: FormValidators.password,
@@ -126,12 +133,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     const SizedBox(height: 24),
                     FilledButton(
                       key: const ValueKey('register_submit_button'),
-                      onPressed: _submit,
-                      child: const Text('Register Account'),
+                      onPressed: submitting ? null : _submit,
+                      child: submitting
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Register Account'),
                     ),
+                    const SizedBox(height: 8),
+                    AuthErrorBanner(message: errorMessage),
                     const SizedBox(height: 12),
                     TextButton(
-                      onPressed: () => context.go(AppRoutes.login),
+                      onPressed: submitting
+                          ? null
+                          : () {
+                              ref
+                                  .read(authErrorMessageProvider.notifier)
+                                  .clear();
+                              context.go(AppRoutes.login);
+                            },
                       child: const Text('Back to Login'),
                     ),
                   ],
@@ -145,12 +167,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   Future<void> _submit() async {
+    if (ref.read(authSubmittingProvider)) return;
+
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    ref
-        .read(customerDisplayNameProvider.notifier)
-        .setName(_nameController.text);
+    ref.read(authSubmittingProvider.notifier).setSubmitting(true);
+    ref.read(authErrorMessageProvider.notifier).clear();
     try {
       await ref.read(authProvider.notifier).registerWithEmailPassword(
             name: _nameController.text,
@@ -158,12 +181,28 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             password: _passwordController.text,
           );
       if (!mounted) return;
+      ref
+          .read(customerDisplayNameProvider.notifier)
+          .setName(_nameController.text);
       context.go(AppRoutes.home);
-    } on AuthFailure catch (_) {
+    } on AuthFailure catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registration could not be completed.')),
-      );
+      ref
+          .read(authErrorMessageProvider.notifier)
+          .setError(
+            error.message.trim().isEmpty
+                ? 'Registration could not be completed. Please try again.'
+                : error.message,
+          );
+    } catch (_) {
+      if (!mounted) return;
+      ref
+          .read(authErrorMessageProvider.notifier)
+          .setError('Registration could not be completed. Please try again.');
+    } finally {
+      if (mounted) {
+        ref.read(authSubmittingProvider.notifier).setSubmitting(false);
+      }
     }
   }
 }

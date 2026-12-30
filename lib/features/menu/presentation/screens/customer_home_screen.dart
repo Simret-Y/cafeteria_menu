@@ -79,6 +79,12 @@ class CustomerHomeScreen extends ConsumerWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 840),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
             Card(
               color: theme.colorScheme.primaryContainer,
               child: Padding(
@@ -110,6 +116,7 @@ class CustomerHomeScreen extends ConsumerWidget {
                     FilledButton.tonal(
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(0, 40),
+                        tapTargetSize: MaterialTapTargetSize.padded,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                       ),
                       onPressed: () => context.push(AppRoutes.recommendations),
@@ -168,6 +175,7 @@ class CustomerHomeScreen extends ConsumerWidget {
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: searchQuery.isNotEmpty
                           ? IconButton(
+                              tooltip: 'Clear search',
                               onPressed: () => ref
                                   .read(menuSearchQueryProvider.notifier)
                                   .clear(),
@@ -229,6 +237,10 @@ class CustomerHomeScreen extends ConsumerWidget {
                 ],
               ],
             ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -244,34 +256,39 @@ class _OfflineCacheBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      key: const ValueKey('menu_offline_cache_banner'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.cloud_off,
-            size: 18,
-            color: colorScheme.onSecondaryContainer,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Showing cached menu. Pull down to refresh.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const ValueKey('menu_offline_cache_banner'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: colorScheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.cloud_off,
+                size: 18,
                 color: colorScheme.onSecondaryContainer,
               ),
             ),
-          ),
-          TextButton(
-            onPressed: onRetry,
-            child: const Text('Retry'),
-          ),
-        ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Showing cached menu. Pull down to refresh.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSecondaryContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: onRetry,
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -308,6 +325,7 @@ class _MenuItemCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: Text(
@@ -317,6 +335,7 @@ class _MenuItemCard extends ConsumerWidget {
                             ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           MealVisual.formatPrice(item.price),
                           style: theme.textTheme.titleSmall?.copyWith(
@@ -336,7 +355,11 @@ class _MenuItemCard extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      alignment: WrapAlignment.spaceBetween,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -355,42 +378,52 @@ class _MenuItemCard extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        const Spacer(),
-                        TextButton(
-                          onPressed: () {
-                            ref
-                                .read(selectedMenuItemIdProvider.notifier)
-                                .select(item.id);
-                            context.push(AppRoutes.menuDetails);
-                          },
-                          child: const Text('View Details'),
-                        ),
-                        const SizedBox(width: 4),
-                        FilledButton.tonal(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          onPressed: item.isAvailable
-                              ? () {
-                                  ref.read(cartProvider.notifier).addItem(item);
-                                  ScaffoldMessenger.of(context)
-                                    ..hideCurrentSnackBar()
-                                    ..showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          '${item.name} added to cart',
-                                        ),
-                                        action: SnackBarAction(
-                                          label: 'Cart',
-                                          onPressed: () =>
-                                              context.go(AppRoutes.cart),
-                                        ),
-                                      ),
-                                    );
-                                }
-                              : null,
-                          child: const Text('Add'),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TextButton(
+                              onPressed: () {
+                                ref
+                                    .read(selectedMenuItemIdProvider.notifier)
+                                    .select(item.id);
+                                context.push(AppRoutes.menuDetails);
+                              },
+                              child: const Text('View Details'),
+                            ),
+                            FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                              onPressed: item.isAvailable
+                                  ? () {
+                                      ref
+                                          .read(cartProvider.notifier)
+                                          .addItem(item);
+                                      ScaffoldMessenger.of(context)
+                                        ..hideCurrentSnackBar()
+                                        ..showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              '${item.name} added to cart',
+                                            ),
+                                            action: SnackBarAction(
+                                              label: 'Cart',
+                                              onPressed: () =>
+                                                  context.go(AppRoutes.cart),
+                                            ),
+                                          ),
+                                        );
+                                    }
+                                  : null,
+                              child: const Text('Add'),
+                            ),
+                          ],
                         ),
                       ],
                     ),

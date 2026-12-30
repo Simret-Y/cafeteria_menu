@@ -80,29 +80,35 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             )
           : SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (cart.submissionError?.isNotEmpty == true)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Container(
-                          key: const ValueKey('checkout_error_banner'),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.errorContainer,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            cart.submissionError!,
-                            style: TextStyle(
-                              color: theme.colorScheme.onErrorContainer,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (cart.submissionError?.isNotEmpty == true)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Container(
+                                key: const ValueKey('checkout_error_banner'),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.errorContainer,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  cart.submissionError!,
+                                  style: TextStyle(
+                                    color: theme.colorScheme.onErrorContainer,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
                     Text(
                       'Pickup Details',
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -210,25 +216,39 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Estimated Wait'),
-                                Text('~${cart.estimatedWaitMinutes} minutes'),
+                                const Flexible(child: Text('Estimated Wait')),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    '~${cart.estimatedWaitMinutes} minutes',
+                                    textAlign: TextAlign.end,
+                                  ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 6),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  'Total',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
+                                Flexible(
+                                  child: Text(
+                                    'Total',
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                   ),
                                 ),
-                                Text(
-                                  MealVisual.formatPrice(cart.totalPrice),
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                    fontWeight: FontWeight.bold,
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    MealVisual.formatPrice(cart.totalPrice),
+                                    textAlign: TextAlign.end,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          color: theme.colorScheme.primary,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                   ),
                                 ),
                               ],
@@ -246,6 +266,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           : const Text('Place Order'),
                     ),
                   ],
+                ),
+              ),
                 ),
               ),
             ),
