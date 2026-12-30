@@ -103,6 +103,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 ? Icons.visibility_outlined
                                 : Icons.visibility_off_outlined,
                           ),
+                          tooltip: obscurePassword
+                              ? 'Show password'
+                              : 'Hide password',
                         ),
                       ),
                       validator: FormValidators.password,
@@ -159,10 +162,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           );
       if (!mounted) return;
       context.go(AppRoutes.home);
-    } on AuthFailure catch (_) {
+    } on AuthFailure catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registration could not be completed.')),
+        SnackBar(
+          content: Text(
+            error.message.isEmpty
+                ? 'Registration could not be completed.'
+                : error.message,
+          ),
+        ),
       );
     }
   }

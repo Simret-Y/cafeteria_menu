@@ -430,9 +430,11 @@ void main() {
       await repo.saveUser(user);
 
       final saved = firestore.col('users').store['u1']!;
-      expect(saved['name'], 'Tinsae A.');
+      expect(saved['displayName'], 'Tinsae A.');
       expect(saved['email'], 'tinsae@example.com');
       expect(saved['role'], 'customer');
+      expect(saved['createdAt'], isA<DateTime>());
+      expect(saved['updatedAt'], isA<DateTime>());
       expect(firestore.col('users').lastSetOptions?.merge, isTrue);
     });
 

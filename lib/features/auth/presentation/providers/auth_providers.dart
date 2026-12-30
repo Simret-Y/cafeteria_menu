@@ -6,6 +6,7 @@ import '../../domain/auth_repository.dart';
 import '../../domain/app_user.dart';
 import '../../domain/repositories/user_repository.dart';
 import '../../data/repositories/firestore_user_repository.dart';
+import '../utils/auth_error_mapper.dart';
 import 'auth_form_providers.dart';
 
 enum UserRole { customer, staff, manager }
@@ -59,6 +60,8 @@ final firestoreUserRepositoryProvider =
     Provider<UserRepository>((_) => FirestoreUserRepository());
 
 class AuthNotifier extends Notifier<AuthState> {
+  bool _isManualAuthInProgress = false;
+
   FirebaseAuth get _auth {
     try {
       return FirebaseAuth.instance;
@@ -147,6 +150,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String email,
     required String password,
   }) async {
+    _isManualAuthInProgress = true;
     try {
       final credential = await ref
           .read(authRepositoryProvider)
@@ -205,6 +209,8 @@ class AuthNotifier extends Notifier<AuthState> {
       );
     } on AuthFailure {
       rethrow;
+    } finally {
+      _isManualAuthInProgress = false;
     }
   }
 
@@ -213,42 +219,47 @@ class AuthNotifier extends Notifier<AuthState> {
     required String email,
     required String password,
   }) async {
-    UserCredential credential;
+    _isManualAuthInProgress = true;
     try {
-      credential = await ref
-          .read(authRepositoryProvider)
-          .register(email.trim(), password, displayName: name.trim());
-    } on FirebaseAuthException catch (error) {
-      throw AuthFailure(
-        _authErrorMessage(error.code),
-        code: error.code,
-      );
-    }
-    final user = credential.user;
-    if (user == null) throw const AuthFailure('Registration failed.');
+      UserCredential credential;
+      try {
+        credential = await ref
+            .read(authRepositoryProvider)
+            .register(email.trim(), password, displayName: name.trim());
+      } on FirebaseAuthException catch (error) {
+        throw AuthFailure(
+          _authErrorMessage(error.code),
+          code: error.code,
+        );
+      }
+      final user = credential.user;
+      if (user == null) throw const AuthFailure('Registration failed.');
 
-    try {
-      await ref.read(firestoreUserRepositoryProvider).saveUser(
-            AppUser(
-              id: user.uid,
-              name: name.trim(),
-              email: (user.email ?? email).trim(),
-              role: 'customer',
-            ),
-          );
-    } catch (_) {
-      // Firebase Auth succeeded; preserve the customer session even if the
-      // profile write is temporarily unavailable.
+      try {
+        await ref.read(firestoreUserRepositoryProvider).saveUser(
+              AppUser(
+                id: user.uid,
+                name: name.trim(),
+                email: (user.email ?? email).trim(),
+                role: 'customer',
+              ),
+            );
+      } catch (_) {
+        // Firebase Auth succeeded; preserve the customer session even if the
+        // profile write is temporarily unavailable.
+      }
+      state = AuthState(
+        uid: user.uid,
+        userId: user.uid,
+        email: (user.email ?? email).trim(),
+        displayName: name.trim(),
+        role: UserRole.customer,
+      );
+      ref.read(customerDisplayNameProvider.notifier).setName(name.trim());
+      return UserRole.customer;
+    } finally {
+      _isManualAuthInProgress = false;
     }
-    state = AuthState(
-      uid: user.uid,
-      userId: user.uid,
-      email: (user.email ?? email).trim(),
-      displayName: name.trim(),
-      role: UserRole.customer,
-    );
-    ref.read(customerDisplayNameProvider.notifier).setName(name.trim());
-    return UserRole.customer;
   }
 
   Future<bool> restoreSessionForUser({
@@ -291,18 +302,8 @@ class AuthNotifier extends Notifier<AuthState> {
     return true;
   }
 
-  static String _authErrorMessage(String code) => switch (code) {
-        'user-not-found' ||
-        'wrong-password' ||
-        'invalid-credential' =>
-          'The email or password is incorrect.',
-        'email-already-in-use' =>
-          'An account already exists for this email.',
-        'weak-password' => 'Choose a stronger password.',
-        'invalid-email' => 'Enter a valid email address.',
-        'too-many-requests' => 'Too many attempts. Try again later.',
-        _ => 'Authentication failed. Please try again.',
-      };
+  static String _authErrorMessage(String code) =>
+      AuthErrorMapper.messageForCode(code);
 
   static String _displayNameFromEmail(String email) {
     final localPart = email.trim().split('@').first;
@@ -316,6 +317,9 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<bool> _handleAuthChanged(User? user) async {
+    if (_isManualAuthInProgress) {
+      return state.isLoggedIn;
+    }
     if (user == null) {
       state = const AuthState();
       return false;
@@ -332,7 +336,7 @@ class AuthNotifier extends Notifier<AuthState> {
       }
 
       final roleName = data['role'];
-      final displayName = data['displayName'];
+      final displayName = data['displayName'] ?? data['name'];
       final profileEmail = data['email'];
       if (roleName is! String ||
           displayName is! String ||
