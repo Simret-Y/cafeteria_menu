@@ -185,10 +185,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
       if (!mounted) return;
       _navigateForRole(role);
-    } on AuthFailure catch (_) {
+    } on AuthFailure catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not continue as customer.')),
+        SnackBar(
+          content: Text(
+            error.message.isEmpty
+                ? 'Could not continue as customer.'
+                : error.message,
+          ),
+        ),
       );
     }
   }

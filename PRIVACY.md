@@ -1,6 +1,10 @@
 # Privacy Policy and Data Safety — Smart Integrated Cafeteria Menu
 
-First pass completed for **Milestone 2** (23 December 2026). Every row below matches the current code at tag `m2`. Items planned for Week 14 (camera QR scanning and Google Gemini AI recommendations) are noted separately as not yet active.
+Camera QR scanning and consent-gated AI recommendations are implemented in
+the Flutter app. The local fake recommendation repository is active by
+default. The remote API implementation exists but is not active by default.
+Platform permission availability and live backend/Gemini processing still
+depend on deployment configuration.
 
 ## Privacy policy
 
@@ -25,8 +29,12 @@ First pass completed for **Milestone 2** (23 December 2026). Every row below mat
    - **On your phone (`shared_preferences`)**: stores a local copy of your cart and the latest menu catalog so your cart survives app restarts and the menu can still be viewed offline. This local cache is not sent anywhere on its own.
 
 5. **What leaves the phone without being stored.**  
-   - Currently (Milestone 2): nothing is sent to an external AI service.
-   - Planned for Final Submission (Week 14): when you request AI meal recommendations, selected food preferences and available menu item metadata (not your password, auth token, or phone number) will be sent to the Google Gemini API through our FastAPI backend.
+   - The default local fake recommendation repository does not send preferences
+     to an external AI service.
+   - When the API repository is selected and the user explicitly consents,
+     selected food preferences are sent to the cafeteria backend. Relevant
+     menu information and preferences may be forwarded to Google Gemini by
+     the backend. Flutter does not call Gemini directly.
 
 6. **How to delete it.**  
    - Local cart and cached menu items are removed when you clear the cart, log out, or clear app storage / uninstall the app.
@@ -36,6 +44,40 @@ First pass completed for **Milestone 2** (23 December 2026). Every row below mat
    Updates to this policy are committed to `PRIVACY.md` in the project repository and summarized in milestone release notes before each new version is distributed.
 
 ## Data-safety table
+
+The feature-level data-safety entries below describe the implemented Flutter
+surfaces:
+
+| Feature | Data collected or accessed | Purpose | Destination | User control |
+|---|---|---|---|---|
+| Authentication | Authentication information, including Firebase credentials and account identity | Account access and role-based app access | Existing Firebase Authentication and cafeteria backend | Sign in or sign out; the app requires authentication for protected operations |
+| Menu | Menu item names, descriptions, categories, prices, availability, preparation times, and images | Display cafeteria meals | Existing Firebase/Firestore or cafeteria FastAPI menu service; local menu cache may remain on the phone | Menu browsing does not require AI consent; the user can avoid AI recommendations |
+| Orders | Order items, quantities, prices, order status, pickup and tracking information | Process and track cafeteria orders | Existing Firebase/Firestore and cafeteria backend | The user chooses to place an order and can avoid AI recommendations |
+| QR Scanner | Camera access and QR code values used to identify an order | Scan a cafeteria order QR code | QR values are processed by the app against current order data; the camera preview is not sent to an AI service | Camera permission is requested when the user starts the scanner; denial prevents scanning; retry is available; manual pickup-code entry remains available |
+| AI Recommendations | Preferred categories, maximum price, and excluded ingredients | Generate cafeteria meal recommendations | Local fake mode: device-local menu ranking only. API mode: cafeteria FastAPI backend; relevant menu information and selected preferences may be forwarded to Google Gemini | Explicit consent is required before any request; the user can decline, change preferences, or use the default local fallback |
+
+### AI and camera choices
+
+- AI recommendations do not start when the recommendations screen opens.
+- The app displays an explicit disclosure and requires **Agree and Continue**
+  before sending preferences.
+- Choosing **Cancel / Not Now** sends no recommendation request and keeps AI
+  inactive.
+- The cafeteria backend is the third-party service boundary for recommendation
+  requests. If the backend uses Gemini, Google may process relevant menu
+  information and selected preferences submitted by the backend.
+- Passwords, authentication tokens, and phone numbers must not be sent to
+  Gemini.
+- In API mode, the app minimizes recommendation request data to preferred categories,
+  maximum price, and excluded ingredients.
+- The local fake recommendation repository can rank existing menu items
+  without calling the backend or Gemini.
+- Camera access is requested for QR scanning. If permission is denied, the app
+  explains the requirement and offers retry and settings guidance. Direct
+  settings opening is not verified by this repository because no native
+  implementation for the Flutter settings channel was found. If access remains
+  unavailable, scanning cannot proceed; manual pickup-code entry remains
+  available.
 
 | Data | Collected? | Why | Shared with a third party? | Optional for the user? | Encrypted in transit? | Can the user delete it? | Where in the code |
 |---|---|---|---|---|---|---|---|
@@ -57,4 +99,6 @@ First pass completed for **Milestone 2** (23 December 2026). Every row below mat
 |---|---|---|
 | `android.permission.INTERNET` | Connecting to Firebase Authentication, Cloud Firestore, and the FastAPI REST backend. | Network access only; does not grant access to contacts, files, location, or sensors. |
 
-*Note:* Camera permission (`android.permission.CAMERA`) is **not** declared yet; it will be added and documented in Week 14 when live QR-code scanning is implemented.
+*Note:* Camera permission declaration and native settings behavior must be
+verified in the Android/iOS platform projects. This Flutter-owned change does
+not add or claim a native settings implementation.
