@@ -1,6 +1,8 @@
 
 # 🍽️ Smart Integrated Cafeteria Menu and Order Management System
 
+![CI](https://github.com/Simret-Y/cafeteria_menu/actions/workflows/ci.yml/badge.svg)
+
 A smart, mobile-based cafeteria management system designed to simplify food ordering, reduce waiting times, and improve cafeteria operations through digital ordering, real-time order management, QR-based pickup verification, and AI-powered meal recommendations.
 
 ---
@@ -262,6 +264,26 @@ Run on an **Android emulator**:
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
+### Android Flavours (`development` & `production`)
+
+- **Development** (`com.cafeteria.cafeteria_app.dev`, `Smart Cafeteria Dev`, uses Firebase emulators + local REST):
+
+```bash
+flutter run --flavor development --dart-define=USE_FIREBASE_EMULATOR=true --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
+```
+
+- **Production** (`com.cafeteria.cafeteria_app`, `Smart Cafeteria`, real Firebase + HTTPS backend):
+
+```bash
+flutter run --flavor production --dart-define=API_BASE_URL=https://<your-prod-api>/api/v1
+```
+
+- **Signed production release build** (reads untracked `android/key.properties`, template at `android/key.properties.example`):
+
+```bash
+flutter build apk --release --flavor production --dart-define=API_BASE_URL=https://<your-prod-api>/api/v1 --obfuscate --split-debug-info=build/symbols
+```
+
 ### Customer Verification Checklist
 
 1. **Auth & Roles:** Register a new customer account, verify a `users/{uid}` document is created in Firestore with `role: "customer"`, sign out, sign back in, and restart the app to confirm session restoration.
@@ -269,7 +291,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1
 3. **Cart Persistence:** Add items, restart the app, and confirm cart contents persist locally via `shared_preferences`. Storage save/load failures display a dismissible warning banner on the Cart screen.
 4. **Checkout & Live Tracking:** Submit an order (sends `POST /api/v1/orders` with `Authorization: Bearer <Firebase ID token>`) and confirm the cart clears only on HTTP `201`. On failure (`400`, `401`, `409`, `500`, or network error), confirm the error banner appears and cart items are preserved. After checkout, `OrderTrackingScreen` listens to live Firestore status updates when Firebase is initialized.
 
-## 🧪 Testing
+## 🧪 Testing & Continuous Integration
 
 Run static code analysis (strict, matching course grading):
 
@@ -283,19 +305,37 @@ Run the automated Flutter tests with line coverage:
 flutter test --coverage
 ```
 
+Run the end-to-end integration tests (on an emulator or connected device):
+
+```bash
+flutter test integration_test/app_flow_test.dart -d <device>
+```
+
+Run the Firestore security rules tests against the emulator:
+
+```bash
+npx firebase emulators:exec --only firestore "npm run test:firestore-rules"
+```
+
 Run the FastAPI backend tests (from `backend/`):
 
 ```bash
 pytest tests -v
 ```
 
-## 📋 Milestone & Governance Docs
+**GitHub Actions CI (`.github/workflows/ci.yml`):** Automatically runs `flutter pub get`, `flutter analyze --fatal-infos`, `flutter test --coverage`, and backend `pytest` on `main`, `feature/**`, `integration/**`, pull requests, and the `final` tag.
 
-- [MILESTONE.md](MILESTONE.md) — Milestone 2 status, PR authorship/reviews, self-score, and test/coverage output
-- [AI_USAGE.md](AI_USAGE.md) — Per-member AI tool usage and verification notes
-- [RELEASE.md](RELEASE.md) — First-pass release checklist
-- [PRIVACY.md](PRIVACY.md) — First-pass privacy policy and data-safety table
-- [ACCESSIBILITY.md](ACCESSIBILITY.md) — First-pass accessibility audit
+## 📋 Final Submission & Governance Docs
+
+- [MILESTONE.md](MILESTONE.md) — Final submission report, PR authorship/reviews, self-score, and test/coverage output
+- [AI_USAGE.md](AI_USAGE.md) — Per-member AI tool usage, errors found, and verification notes
+- [AI_FEATURE.md](AI_FEATURE.md) — AI recommendations architecture, consent, privacy, and fallback
+- [DECISIONS.md](DECISIONS.md) — Architectural decisions and trade-offs
+- [RELEASE.md](RELEASE.md) — Release checklist (flavours, signing, icon, splash, CI)
+- [PRIVACY.md](PRIVACY.md) — Privacy policy, permissions, and data-safety table
+- [ACCESSIBILITY.md](ACCESSIBILITY.md) — Accessibility audit and fixes
+- [USER_TEST.md](USER_TEST.md) — Real user testing observations and fixes
+- [presentation/presentation_outline.md](presentation/presentation_outline.md) — Presentation slide outline
 
 ## 👥 Development Team
 

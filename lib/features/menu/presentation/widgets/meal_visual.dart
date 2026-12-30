@@ -7,6 +7,7 @@ class MealVisual extends StatelessWidget {
     required this.imageKey,
     this.size = 56,
     this.iconSize = 28,
+    this.semanticLabel,
   });
 
   /// Accepts either a nullable HTTP(S) image URL from the FastAPI backend or
@@ -14,6 +15,7 @@ class MealVisual extends StatelessWidget {
   final String? imageKey;
   final double size;
   final double iconSize;
+  final String? semanticLabel;
 
   static String formatPrice(double price) => '${price.toStringAsFixed(0)} ETB';
 
@@ -42,6 +44,8 @@ class MealVisual extends StatelessWidget {
         child: Image.network(
           imageKey!.trim(),
           fit: BoxFit.cover,
+          semanticLabel: semanticLabel,
+          excludeFromSemantics: semanticLabel == null,
           errorBuilder: (_, _, _) => fallback,
           loadingBuilder: (context, child, loadingProgress) {
             if (loadingProgress == null) return child;
@@ -74,14 +78,16 @@ class MealVisual extends StatelessWidget {
       _ => Icons.restaurant_menu,
     };
 
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(12),
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, size: iconSize, color: colorScheme.onPrimaryContainer),
       ),
-      child: Icon(icon, size: iconSize, color: colorScheme.onPrimaryContainer),
     );
   }
 }

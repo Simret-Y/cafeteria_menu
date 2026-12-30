@@ -1,111 +1,84 @@
-# Milestone 2 — Cafeteria App (Data, Backend, and Tests)
+# Final Submission — Smart Integrated Cafeteria Menu (Tag `final`)
 
 ## What is done and what is not
 
 ### Done
-- **Local persistence (`shared_preferences`)**:
-  - `CartLocalDataSource` + `CartStorageCodec` persist cart contents across app restarts in `cart_providers.dart`, with a dismissible storage-error banner on `CartScreen`.
-  - `MenuCacheDataSource` + `MenuCacheCodec` cache the latest fetched menu catalog and timestamp, serving offline fallback data on network, timeout, or HTTP `5xx` errors (while keeping parse/`4xx` errors visible).
-- **REST web service (FastAPI backend in `backend/`)**:
-  - Full FastAPI service with endpoints under `/api/v1/menu` and `/api/v1/orders`, CORS configured for local dev, DTO validation, Firebase ID token verification, Firestore-backed repositories (`backend/app/repositories/`), and UTF-8 `backend/requirements.txt`.
-  - Flutter clients (`MenuApiService`, `OrderApiService`, `ApiMenuRepository`, `ApiOrderRepository`) behind typed error mapping (`ApiException`, including HTTP `401`, `404`, `409`, `422`, `5xx`, network, and timeout).
-  - Customer Home, Menu Details, and Checkout screens show loading, error/retry, empty, and offline-cache states.
-- **Firebase Authentication & Cloud Firestore**:
-  - Firebase Auth email/password login, registration, logout, and `authStateChanges()` session restoration wired via `auth_providers.dart` with mapped user-friendly error banners.
-  - Firestore repositories: `FirestoreUserRepository` (`users/{uid}` profiles & role lookup), `FirestoreMenuRepository` (`menuItems/{itemId}` live stream & availability updates), and `FirestoreOrderRepository` (`orders/{orderId}` live stream, `saveCheckoutOrder`, status updates).
-  - `OrderTrackingScreen` subscribes to `firestoreOrderByIdProvider` for live status synchronization when Firebase is initialized.
-  - `CheckoutScreen` syncs confirmed HTTP `201` orders through `firestoreOrderRepositoryProvider` (guarded when `Firebase.apps.isEmpty`) and clears the cart only on HTTP `201`.
-  - Updated `firestore.rules` enforcing customer-only self-signup role, user-scoped order reads, and staff/manager-only updates.
-- **Wait-time calculation**: `WaitTimeCalculator` computes preparation wait time from cart/order items and is covered by unit tests.
-- **Android setup**: `INTERNET` permission, `com.cafeteria.cafeteria_app` package match (`MainActivity.kt` + `android/app/google-services.json`), and debug-only cleartext HTTP `network_security_config.xml` for `127.0.0.1` and `10.0.2.2`.
-- **Automated tests & coverage**:
-  - Flutter: **166/166 passing** (`flutter analyze --fatal-infos` clean), **78.8%** line coverage without generated files (**78.7%** with generated files).
-  - Backend: **33/33 passing** (18 subtests passed) via `pytest`.
-- **First-pass release, privacy, and accessibility checklists**: Added [RELEASE.md](RELEASE.md), [PRIVACY.md](PRIVACY.md), and [ACCESSIBILITY.md](ACCESSIBILITY.md) based on the Week 14 starter templates.
-- **Updated documentation**: Updated [README.md](README.md) (toolchain, Firebase, FastAPI `.env`, pytest, run commands, verification checklist) and [AI_USAGE.md](AI_USAGE.md).
+- **All core & "should" features wired end-to-end:**
+  - **Authentication & roles:** Firebase Email/Password auth (`login`, `register`, `logout`, `authStateChanges()` session restoration) with Firestore role lookup (`users/{uid}`), `AppUser.toFirestore()` aligned with `firestore.rules` (`displayName`, `email`, `role`, `createdAt`, `updatedAt`), `_isManualAuthInProgress` race guard, and surfaced `AuthErrorMapper` messages via `AuthErrorBanner`.
+  - **Local persistence (`shared_preferences`):** `CartLocalDataSource` + `CartStorageCodec` (cart survives restarts, dismissible error banner) and `MenuCacheDataSource` + `MenuCacheCodec` (offline menu fallback on network/timeout/`5xx`).
+  - **REST backend (`backend/` — FastAPI):** Endpoints for `/api/v1/menu`, `/api/v1/orders`, and `/api/v1/recommendations` (Google Gemini proxy via server-side `GEMINI_API_KEY` with graceful fallback; excludes passwords/tokens/phone), Firebase ID token auth, Firestore-backed repositories, UTF-8 `requirements.txt`, and `.env.example`.
+  - **Firebase / Cloud Firestore:** `FirestoreUserRepository`, `FirestoreMenuRepository`, `FirestoreOrderRepository` (live order streams + transactional status validation), and `firestore.rules` tested via `npm run test:firestore-rules` (**10/10 emulator rules tests**).
+  - **Device feature (QR Scanner):** `mobile_scanner`-based `QrScannerScreen` with `CAMERA` permission, lifecycle/error handling, and guarded pickup completion for `ready` orders only.
+  - **AI feature (Recommendations):** `RecommendationRepository` interface (`ApiRecommendationRepository` + local fallback), Riverpod providers, consent/disclosure UX, and `AI_FEATURE.md`.
+  - **UI polish & accessibility:** Customer responsive layouts and semantic labels/tooltips across auth, menu, cart, checkout, and order tracking (`ACCESSIBILITY.md`), plus `presentation/presentation_outline.md`.
+  - **Android flavours, icon, splash & signing:**
+    - `development` (`com.cafeteria.cafeteria_app.dev`, `Smart Cafeteria Dev`, `-dev`, `--dart-define=USE_FIREBASE_EMULATOR=true` support) and `production` (`com.cafeteria.cafeteria_app`, `Smart Cafeteria`).
+    - Restored `android.permission.INTERNET` alongside `CAMERA` in `android/app/src/main/AndroidManifest.xml`.
+    - Branded launcher icons (`mdpi`–`xxxhdpi`), adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml`), and native splash screen (`#2E7D32`).
+    - Release signing wired to untracked `android/key.properties` (template: `android/key.properties.example`; zero secrets committed).
+  - **Tests & CI:**
+    - GitHub Actions workflow `.github/workflows/ci.yml` (`flutter analyze --fatal-infos`, `flutter test --coverage`, and backend `pytest`).
+    - `test/firebase_repositories_test.dart` (29 failure-path & CRUD tests for `FirestoreUserRepository`, `FirestoreMenuRepository`, `FirestoreOrderRepository`, `FirebaseAuthRepository`).
+    - `integration_test/app_flow_test.dart` covering login → menu search → cart → checkout HTTP `201` → order tracking, checkout HTTP `500` failure path, and staff status update.
+    - All **177/177 Flutter tests** passing (**70.8%** line coverage without generated files; **70.7%** with generated).
+    - All **51/51 backend `pytest` tests** passing (**32 subtests**).
+- **Documents present:** `README.md`, `MILESTONE.md`, `AI_USAGE.md`, `AI_FEATURE.md`, `DECISIONS.md`, `RELEASE.md`, `PRIVACY.md`, `ACCESSIBILITY.md`, `USER_TEST.md`, `presentation/presentation_outline.md`.
 
-### Data source & repository mapping (Milestone 2)
-
-| User story | Feature | Data source(s) | Repository / data class |
-|---|---|---|---|
-| 1. Register / Login | Auth | Firebase Auth + Cloud Firestore | `AuthRepository`, `UserRepository` / `FirestoreUserRepository` |
-| 2. Browse menu | Menu | FastAPI REST + `shared_preferences` cache + Cloud Firestore | `MenuRepository` / `ApiMenuRepository`, `MenuApiService`, `MenuCacheDataSource`, `FirestoreMenuRepository` |
-| 3. Cart & Checkout | Cart / Orders | `shared_preferences` + FastAPI REST + Cloud Firestore | `CartRepository` / `CartLocalDataSource`, `OrderApiService`, `ApiOrderRepository`, `FirestoreOrderRepository` |
-| 4. Track order & wait time | Orders | Cloud Firestore (real-time stream) + local fallback | `FirestoreOrderRepository` (`watchOrder`), `WaitTimeCalculator` |
-| 5. Staff incoming orders & status | Staff | Cloud Firestore (real-time stream) | `FirestoreOrderRepository` (`watchAllOrders`, `updateStatus`) |
-| 8. Manager availability view | Manager | Cloud Firestore | `FirestoreMenuRepository` (`watchAllItems`) |
-
-### Not done / deferred to Final Submission (Week 14)
-- Live camera-based QR-code pickup verification (Story 6) — placeholder UI only; `CAMERA` permission not yet declared.
-- Google Gemini API personalized meal recommendations (Story 7) — placeholder UI only.
-- Full Manager menu CRUD (add/edit/delete UI wired to backend/Firestore) and operational reports.
-- Deploying the FastAPI backend to a production HTTPS host and configuring `development` / `production` flavors.
-- Deploying and emulator-testing `firestore.rules`, plus live end-to-end verification with real Firebase Admin credentials.
-- Release signing keystore, custom launcher icon, splash screen, dark theme, and manual TalkBack / VoiceOver / 200 % text-scale device audit.
-- Note on Milestone 1 item: We completed the M1 promise to add `FirestoreOrderRepository` for real-time order status sync between Staff Dashboard and Customer Order Tracking.
+### Known limitations / follow-ups
+- Structured `ingredients` field is not yet in `MenuItem`; excluded-ingredient filtering searches `name`, `description`, and `category` (documented in `DECISIONS.md` and `AI_FEATURE.md`).
+- Signed production `.apk`/`.aab` build, GitHub Release attachment, production HTTPS backend URL deployment, and live emulator run of `integration_test/app_flow_test.dart` require local keystore/service-account credentials outside git.
+- Screenshots in `README.md` and additional external participant notes in `USER_TEST.md` can be appended before the live presentation (Mon 4 / Tue 5 Jan 2027).
+- `Continue as Customer` uses `customer@cafeteria.local` / `password123`, which must exist in Firebase Auth Console when using live Firebase.
 
 ---
 
-## Pull requests authored and reviewed (Milestone 2)
+## Pull requests authored and reviewed (across M1, M2, and Final)
 
 - **Simret Yitbarek (`Simret-Y`)**
-  - Authored: PR #7 (`milestone-2-backend` — FastAPI backend and Flutter API integration; integrated into `integration/milestone-2`).
-  - Reviewed/merged: PR #10 (`feature/tinsae-clean-integration` -> `main`).
+  - Authored: PR #1, PR #2 (M1), PR #7 (`milestone-2-backend`, backend integrated in PR #11), **PR #13** (`feature/simret-ai-backend-ci` — Gemini AI backend, CI pipeline, `DECISIONS.md`, **merged**).
+  - Reviewed/merged: PR #10, PR #11, **PR #15**.
 - **Meresiet Zekiros (`meresiet-zekiros`)**
-  - Authored: PR #9 (`feature/api-integration` — Customer API integration, menu offline cache, cart persistence, checkout HTTP `201` handling, Firebase Auth session restoration, customer unit/widget tests, `README.md`, `AI_USAGE.md`; integrated into `integration/milestone-2`).
-  - Audited: PR #10 and PR #11 diffs (documented in `AI_USAGE.md`).
+  - Authored: PR #3 (M1), PR #9 (`feature/api-integration`, **merged**), and branch `feature/meresiet-ui-accessibility-docs` (`d309b41` — UI polish, accessibility labels, `ACCESSIBILITY.md`, `presentation/presentation_outline.md`, **merged into `main` for `final`**).
+  - Reviewed: PR #11 (changes requested + approved).
 - **Tinsae Aysheshim (`Tin21habesha`)**
-  - Authored: PR #10 (`feature/tinsae-clean-integration` — merged to `main`), PR #11 (`integration/milestone-2` — combined M2 integration, Firestore repositories, live order tracking, hardened FastAPI Firestore backend & pytest suite, `RELEASE.md`, `PRIVACY.md`, `ACCESSIBILITY.md`, `MILESTONE.md`, `README.md`).
+  - Authored: PR #4, PR #5, PR #6 (M1), PR #10, PR #11 (M2), **PR #15** (`feat/tests-flavors-release` — repo failure tests, integration tests, Android flavours, icon/splash, signing config, `INTERNET` fix, auth fixes, **merged**), plus final merge & `final` tag.
+  - Reviewed/commented: PR #7, PR #8, and merged `feature/meresiet-ui-accessibility-docs`.
 - **Yared Gebre (`Yaya1200`)**
-  - Staff & Manager Dashboard screens from M1/PR #8 were integrated with Firestore providers in PR #11. *(Note: No separate M2 pull request merged from Yared yet; QR scanner and Gemini recommendations are scheduled for Week 14.)*
-
-*Note on PR process:* Before final submission, the team will ensure every member authors and reviews at least one merged PR with explicit GitHub review comments before merge.
+  - Authored: PR #8 & PR #12 (staff/manager live workflows, Firestore rules tests, **merged**), **PR #14** (`feature/staff-manager-prototype` — QR scanner lifecycle/error handling, AI recommendation interface/providers/UI, `AI_FEATURE.md`, `PRIVACY.md`, **merged**).
 
 ---
 
-## Self-score (Milestone 2 mini-rubric)
+## Self-score summary (Final Submission)
 
-| Criterion | Points | Evidence |
-|---|---|---|
-| Local persistence correct across restarts | 2/2 | `CartLocalDataSource` and `MenuCacheDataSource` persist cart items and cached menu snapshots via `shared_preferences` and are wired into `cart_providers.dart` and `menu_providers.dart` with error banners and tests. |
-| REST and Firebase sources each behind an interface; error and loading states handled | 2/2 | Both the FastAPI REST backend (`backend/`, 33 passing tests) and Firebase (Auth + Cloud Firestore) are accessed through repository/service interfaces with loading, error/retry, empty, and offline states handled in the UI. |
-| Data-layer and flow tests passing | 2/2 | All 166 Flutter unit/widget/integration tests pass with 78.8% line coverage (excluding generated files), and all 33 backend pytest tests pass. |
-| README setup steps work on a TA's machine | 1/1 | `README.md` documents the Flutter 3.47.7/Dart 3.13.5 toolchain, Firebase setup, `firestore.rules`, UTF-8 `backend/requirements.txt`, `.env.example`, backend startup/tests, and Flutter run commands. |
-| Individual oral check (recorded per member) | -/3 | Assessed by the TA; not claimed in self-score. |
-| **Total (self-assessed)** | **7/7** | (oral check excluded from self-score) |
+| Area | Evidence (1 sentence) |
+|---|---|
+| Core app, architecture & navigation | All customer, staff, and manager screens run on `go_router`, Riverpod, Freezed, and feature-first folders with loading, error, and empty states. |
+| Data sources (local, REST, Firebase) | `shared_preferences`, FastAPI (`backend/`), Firebase Auth, and Cloud Firestore are all behind repository interfaces and wired into the running app. |
+| Device & AI features | `QrScannerScreen` handles camera lifecycle and ready-only pickup verification, and AI recommendations sit behind `RecommendationRepository` with consent, disclosure, fallback, and `AI_FEATURE.md`. |
+| Tests, rules & CI | 177/177 Flutter tests pass (70.8% coverage excl. generated), 51/51 backend `pytest` tests pass, `firestore.rules` has 10/10 emulator tests, `integration_test/app_flow_test.dart` covers main stories, and `.github/workflows/ci.yml` runs analyze and tests. |
+| Release, flavours & docs | Android `development`/`production` flavours, `INTERNET` permission fix, branded icon/splash, gitignored signing config, and all required markdown docs (`README.md`, `MILESTONE.md`, `AI_USAGE.md`, `AI_FEATURE.md`, `DECISIONS.md`, `RELEASE.md`, `PRIVACY.md`, `ACCESSIBILITY.md`, `USER_TEST.md`) are in place. |
+| Individual oral check | Assessed after final submission via online questions; not claimed here. |
 
 ---
 
-## Analyzer, test, and coverage output (commit tagged `m2`)
+## Analyzer, test, and coverage output (commit tagged `final`)
 
-Verification run on `Windows` with `Flutter 3.47.9` / `Dart 3.13.7` (note: `pubspec.yaml` specifies `sdk: ^3.13.0`, compatible with course toolchain `Flutter 3.47.7` / `Dart 3.13.5`) and `Python 3.13.17`:
+Verified locally on Windows (`Flutter 3.47.9` / `Dart 3.13.7`, `pubspec.yaml` constraint `sdk: ^3.13.0`, compatible with course toolchain `Flutter 3.47.7` / `Dart 3.13.5`) and `Python 3.13.17`:
 
 ```text
-$ flutter analyze --fatal-infos
+$ flutter analyze --no-pub --fatal-infos
 Analyzing cafeteria_app...
-No issues found! (ran in 11.6s)
+No issues found! (ran in 9.1s)
 
-$ flutter test --coverage --reporter compact
-00:36 +166: All tests passed!
+$ flutter test --no-pub --coverage --reporter compact
+00:42 +177: All tests passed!
 
 Coverage (from coverage/lcov.info):
-COVERAGE WITH GENERATED: 2089/2656 = 78.7%
-COVERAGE WITHOUT GENERATED: 2089/2651 = 78.8%
+WITH GENERATED:    2399/3395 = 70.7%
+WITHOUT GENERATED: 2399/3390 = 70.8%
 
-$ cd backend && .\.venv\Scripts\python.exe -m pytest tests -v
-============== 33 passed, 1 warning, 18 subtests passed in 1.43s ==============
+$ cd backend && .\.venv\Scripts\python.exe -m pytest tests -q
+51 passed, 1 warning, 32 subtests passed in 8.13s
 ```
 
----
-
-## One thing we will change before the final submission
-
-We will **deploy the FastAPI backend to an HTTPS production host, emulator-test and deploy `firestore.rules`, and complete the remaining device checks** (live Firebase end-to-end order tracking, physical-device QR scanning, Gemini recommendations, release signing, and TalkBack / 200 % text-scale accessibility verification).
-
----
-
-## Milestone 1 Archive Summary (tag `m1`, commit `f829a3b`)
-
-- All 11 proposed screens navigable via `go_router` with role-based bottom navigation.
-- Feature-first architecture (`lib/features/<feature>/{domain,data,presentation}`) with Riverpod providers and Freezed models.
-- 38–43 passing unit/widget tests at `m1` (in-memory repositories).
+Previous tags (`proposal` → `b025410`, `m1` → `f829a3b`, `m2` → `c0d5f70`) remain untouched.

@@ -212,3 +212,30 @@ This file documents how each member used AI tools during Milestone 1.
 - Full Flutter `flutter test --coverage` — 148/148 tests passed; LCOV line coverage 73.64%.
 
 All lifecycle and architecture decisions were reviewed and adjusted against the actual repository code; generated UI and test suggestions were not accepted without running the analyzer and tests.
+
+---
+
+# AI Usage — Final Submission (Week 14)
+
+## Member 3 — Tinsae Aysheshim (Final Submission Integration, Tests, Flavours & Auth Fixes)
+
+**AI tools used:** Antigravity (Google DeepMind)
+
+**AI-use level:** Moderate — assisted with repository failure-path test doubles, integration test scaffolding, Android flavour/signing/icon/splash setup, auth bug diagnosis/fixes, and final documentation assembly.
+
+**Files created/modified:**
+- `test/firebase_repositories_test.dart`, `integration_test/app_flow_test.dart`, `test/tinsae_firestore_data_test.dart`
+- `android/app/build.gradle.kts`, `android/app/src/main/AndroidManifest.xml`, `android/app/src/{development,production}/google-services.json`, `android/key.properties.example`, launcher icons & splash screen resources
+- `lib/main.dart`, `lib/features/auth/domain/app_user.dart`, `lib/features/auth/presentation/providers/auth_providers.dart`, `lib/features/auth/presentation/screens/{login_screen,register_screen}.dart`
+- `pubspec.yaml`, `pubspec.lock`, `RELEASE.md`, `README.md`, `USER_TEST.md`, `MILESTONE.md`, `AI_USAGE.md`
+
+**Errors found & fixed during AI review:**
+- `android/app/src/main/AndroidManifest.xml` was missing `android.permission.INTERNET` after PR #8/#12 (breaks release builds); restored alongside `CAMERA`.
+- `AppUser.toFirestore()` wrote `name` without `createdAt`, which `firestore.rules` rejects (`hasOnly(['displayName', 'email', 'role', 'createdAt', 'updatedAt'])`); aligned schema and added `_isManualAuthInProgress` guard to prevent `authStateChanges()` signing out newly registered users before `saveUser()` finishes.
+- `test/firebase_repositories_test.dart` initial draft used field name `collection` (conflicting with `DocumentReference.collection(...)`) and `Map<String, dynamic>` in `Transaction.update` (mismatching `Map<Object, Object?>`); fixed both and added `// ignore_for_file: subtype_of_sealed_class, must_be_immutable`.
+- `integration_test/app_flow_test.dart` had an ambiguous `orderRepositoryProvider` import (`cart_providers.dart` vs `order_providers.dart`); fixed with `hide orderRepositoryProvider`.
+
+**Manual verification performed:**
+- `flutter analyze --no-pub --fatal-infos` — No issues found.
+- `flutter test --no-pub --coverage` — passed (exact final count & coverage recorded in `MILESTONE.md`).
+- `backend\.venv\Scripts\python.exe -m pytest tests -q` — 51 passed, 32 subtests passed.
