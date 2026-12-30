@@ -5,7 +5,11 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes.menu import router as menu_router
 from app.api.routes.orders import router as orders_router
+from app.api.routes.recommendations import router as recommendations_router
+from app.core.firebase import ensure_env_loaded
 from app.repositories.contracts import RepositoryUnavailableError
+
+ensure_env_loaded()
 
 app = FastAPI(
     title="Cafeteria Management API",
@@ -23,6 +27,7 @@ app.add_middleware(
 
 app.include_router(menu_router, prefix="/api/v1")
 app.include_router(orders_router, prefix="/api/v1")
+app.include_router(recommendations_router, prefix="/api/v1")
 
 
 @app.exception_handler(RepositoryUnavailableError)
