@@ -20,9 +20,10 @@ void main() {
 
       final data = user.toFirestore();
 
-      expect(data['name'], 'Tinsae Aysheshim');
+      expect(data['displayName'], 'Tinsae Aysheshim');
       expect(data['email'], 'tinsae@example.com');
       expect(data['role'], 'manager');
+      expect(data['createdAt'], isA<DateTime>());
       expect(data['updatedAt'], isA<DateTime>());
     });
 

@@ -20,7 +20,7 @@ class AppUser {
   factory AppUser.fromFirestore(String id, Map<String, dynamic> data) {
     return AppUser(
       id: id,
-      name: data['name'] as String? ?? '',
+      name: data['displayName'] as String? ?? data['name'] as String? ?? '',
       email: data['email'] as String? ?? '',
       role: data['role'] as String? ?? 'customer',
       createdAt: _safeParseDateTime(data['createdAt']),
@@ -28,12 +28,16 @@ class AppUser {
     );
   }
 
-  Map<String, dynamic> toFirestore() => {
-        'name': name,
-        'email': email,
-        'role': role,
-        'updatedAt': DateTime.now().toUtc(),
-      };
+  Map<String, dynamic> toFirestore() {
+    final now = DateTime.now().toUtc();
+    return {
+      'displayName': name,
+      'email': email,
+      'role': role,
+      'createdAt': (createdAt ?? now).toUtc(),
+      'updatedAt': now,
+    };
+  }
 
   static DateTime? _safeParseDateTime(dynamic timestamp) {
     if (timestamp is DateTime) {
