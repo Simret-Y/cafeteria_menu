@@ -18,7 +18,8 @@ _lock = Lock()
 _dotenv_loaded = False
 
 
-def get_firebase_app() -> firebase_admin.App:
+def ensure_env_loaded() -> None:
+    """Load backend/.env once without overriding existing environment variables."""
     global _dotenv_loaded
 
     with _lock:
@@ -28,6 +29,11 @@ def get_firebase_app() -> firebase_admin.App:
             load_dotenv(_BACKEND_DIR / ".env")
             _dotenv_loaded = True
 
+
+def get_firebase_app() -> firebase_admin.App:
+    ensure_env_loaded()
+
+    with _lock:
         try:
             return firebase_admin.get_app()
         except ValueError:
